@@ -1,0 +1,662 @@
+\chapter{Machine Hearing and Audio Front-ends: A Review}\label{c:literature}
+% This chapter provides a comprehensive review of machine hearing tasks involved in this thesis and the corresponding widely used front-ends. It start reviews from the principle and properties of the human auditory system. It then reviews different types of machine hearing task system including monaural (single channel), binaural (multi-channel) and acoustic environment modeling systems especially the front-ends and feature in machine hearing tasks accompaniment with the widely used datasets. Finally, the challenges addressed in this thesis will be thoroughly discussed.
+This chapter reviews the machine hearing tasks, auditory principles, and front-end representations that underpin this thesis. It begins with relevant properties of the human auditory system, then discusses monaural audio front-ends, binaural and multi-channel spatial hearing tasks, and acoustic environment modelling. The chapter also summarises the datasets and evaluation approaches used throughout the thesis before identifying the main challenges addressed in the following technical chapters.
+\section{Overview of Human Auditory Systems} \label{lit:auditory}
+Figure~\ref{fig:2_auditory} gives an overview of the human peripheral auditory system. From a biological perspective, the peripheral auditory system consists of the outer ear, middle ear, inner ear, and auditory nerve~\cite{auditory_1}. Its primary function is to convert acoustic pressure vibrations in air into neural activity that can be processed and interpreted by the brain.
+
+The outer ear consists of the pinna and ear canal, which guide incoming sound to the tympanic membrane. The pinna helps collect sound energy, while the ear canal enhances it before it reaches the eardrum and produces vibration. These vibrations are then transmitted through the middle ear by the three ossicles, namely the malleus, incus, and stapes. The stapes connects to the cochlea at the oval window and conveys the mechanical vibration into the inner ear, as shown in Figure~\ref{fig:2_auditory}.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.75\linewidth]{3-literature/Images/ch2_auditory_overview.png}
+    \caption{Overview of the human auditory system. Image reproduced from~\cite{hearing_institute_hearing_loss}.}
+    \label{fig:2_auditory}
+\end{figure}
+% \footnotetext{This figure was generated with the assistance of generative AI (Chat-GPT 4.5) and refined by the author.}
+\subsection{Cochlea Processing} \label{lit:cochlea}
+The cochlea is a key component of the peripheral auditory system and is often regarded as a biological real-time frequency analyser. Situated in the inner ear, it is a fluid-filled spiral structure with a length of approximately 3.5~cm. The cochlea transforms sound induced mechanical vibrations into electrochemical neural activity, thereby enabling subsequent auditory processing in the brain~\cite{auditory_2,auditory_3}.
+
+The cochlea contains three fluid-filled chambers: the scala vestibuli, scala media, and scala tympani, as shown in the left panel of Figure~\ref{fig:2_cochlea}. The basilar membrane (BM), which forms part of the partition between the scala media and scala tympani, exhibits position-dependent mechanical properties along the cochlear duct~\cite{pickles2013physiology,dallos1996overview,auditory_4}. The basal end of the cochlea is connected to the oval window, whereas the apical end is referred to as the apex. Vibrations of the stapes at the oval window generate pressure differences across the cochlear partition, giving rise to BM motion and a travelling wave that propagates from base to apex~\cite{bekesy1960experiments,bekesy,auditory_2}.
+
+Due to the longitudinal variation in its mechanical properties, different locations along the BM respond maximally to different frequencies. In this way, the cochlea performs a frequency-to-place analysis of complex sounds, decomposing incoming stimuli into their constituent frequency components. This tonotopic organisation forms the physiological basis of the place theory of hearing~\cite{bekesy1960experiments,auditory_2}. Inspired by this biological mechanism, auditory filterbanks are widely used in computational auditory models and machine hearing systems to simulate cochlear frequency decomposition, as illustrated in the right panel of Figure~\ref{fig:2_cochlea}~\cite{patterson1992complex,katsiamis2007practical}.
+
+The organ of Corti, located between the basilar membrane (BM) and the tectorial membrane, contains the sensory hair cells responsible for mechanoelectrical transduction. These cells convert BM vibration into neural activity that is relayed to the auditory nerve~\cite{auditory_2,auditory_4}. They are arranged as one row of inner hair cells (IHCs) and three rows of outer hair cells (OHCs), each with stereociliary bundles at their apical ends. The stereocilia of the OHCs are embedded in the tectorial membrane, whereas those of the IHCs are free-standing or only loosely coupled to it.
+
+As illustrated in Figure~\ref{fig:2_cochlea}, vertical BM motion produces relative motion between the tectorial membrane and the hair bundles, causing stereociliary deflection. Deflection of IHC stereocilia opens mechanoelectrical transduction channels, generating receptor currents that are converted into synaptic activity and then conveyed to the brain via auditory nerve fibres~\cite{auditory_5,auditory_6}. 
+
+In contrast, OHCs play an active mechanical role. Through electromotility, OHCs expand and contract in response to changes in membrane potential, thereby amplifying BM motion and sharpening frequency tuning, particularly at low input levels~\cite{auditory_7}. This active mechanism underlies the adaptive and level-dependent response characteristics of the cochlea, as described in Section~\ref{intro:casa} and illustrated in Figure~\ref{fig:1_2}. At a broader systems level, cochlear gain and tuning can be further modulated by efferent feedback, particularly via the medial olivocochlear system acting on the OHCs~\cite{Guinan2006Olivocochlear}. Such adaptive regulation enables dynamic control of cochlear gain, frequency selectivity, and effective dynamic range, thereby supporting robust auditory perception in complex listening environments~\cite{Ashmore2008,Fletcher2016}. This biological perspective also motivates the monaural adaptive front-end proposed in this thesis, where adaptive signal regulation is abstracted as a computational mechanism for improving robustness under varying acoustic conditions.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.9\linewidth]{3-literature/Images/ch2_cochlea.pdf}
+    \caption{Cross-section of the cochlea and the uncoiled BM sturcture to illustrate the place theory of hearing. Source~\cite{cochlea,bm}.}
+    \label{fig:2_cochlea}
+\end{figure}
+% Outer hair cells play a more proactive role in the dynamics of the cochlea. It is believed that the voltage generated in OHCs due to the movement of the tectorial membrane causes expansions and contractions of the cells (referred to as electromotility), which amplify the motion within the organ of Corti at low input levels [44]. This amplified motion is subsequently communicated to the IHCs. Consequently, OHCs serve as feedback controllers that detect the motion within the organ of Corti through stereocilia, control the voltage within it, and influence the response of the BM. This positions OHCs as a vital element in the cochlea's active mechanism. 
+
+% At the auditory periphery, acoustic pressure fluctuations are transformed into a representation that is already highly structured before higher-level perceptual analysis begins. The basilar membrane performs a frequency-selective decomposition in which different positions along the cochlea respond preferentially to different characteristic frequencies. This tonotopic organisation is one of the key reasons that auditory-inspired signal representations are almost always built around sub-band decomposition. In engineering practice, gammatone filterbanks, ERB-spaced filters, cochleagram-like representations, and perceptually weighted spectrograms all trace back to the basic insight that auditory resolution is neither linear in frequency nor uniform across the spectrum (Glasberg and Moore, 1990; Slaney, 1998).
+
+% The auditory periphery is not only frequency selective but also strongly nonlinear. Human hearing must accommodate an enormous acoustic dynamic range while preserving sensitivity to relevant local contrasts. This is achieved partly through compressive behaviour in cochlear mechanics and associated gain-regulation processes. From the perspective of machine-hearing front-ends, this observation is important because a raw magnitude or power spectrum does not necessarily present downstream models with the most useful signal scale. Log compression, root compression, and PCEN-like normalisation can all be interpreted as attempts to present a more stable and informative representation to the back-end. The difference is that many computational methods still treat this compression as globally fixed or merely trainable, whereas biological hearing suggests a need for condition-dependent regulation.
+\subsection{Binaural Interaction} \label{lit:binaural}
+Apart from monaural cochlear processing, human hearing also relies critically on binaural interaction, since the two ears receive slightly different signals from the same acoustic scene due to their spatial separation. These interaural differences are shaped not only by source direction, but also by head shadowing, pinna filtering, source spectrum, and environmental reflections. Consequently, binaural hearing provides spatial information unavailable to either ear alone, supporting both sound localisation and the segregation of competing sources~\cite{rayleigh1907sound,Grothe2010SoundLocalization}.
+
+A classical account of binaural hearing is provided by the duplex theory, which states that low frequency localisation depends primarily on interaural time differences (ITDs), whereas high-frequency localisation relies more strongly on interaural level differences (ILDs)~\cite{rayleigh1907sound}. Intuitively, ITD arises because a sound reaches the nearer ear slightly earlier than the farther ear, whereas ILD arises because the head attenuates sound energy reaching the far ear, particularly at high frequencies where the wavelength is short relative to head size. Although this theory remains highly influential, it is now understood as an approximation rather than a strict rule, since real-world spatial hearing integrates multiple cues, including timing, level, phase, spectral, and contextual information~\cite{Grothe2010SoundLocalization,Ashida2011Jeffress}.
+
+As illustrated in the A and B sector in Figure~\ref{fig:2_binaural}, ITD cues can be conveyed by both temporal fine structure and amplitude envelope timing. Fine structure ITDs are particularly informative at low frequencies, where phase locking in the auditory nerve is strong, whereas envelope based ITDs can still contribute at higher carrier frequencies when temporal envelopes are preserved. By contrast, ILD mainly arises from the frequency dependent acoustic shadow imposed by the head. These binaural differences have motivated a range of computational spatial features, including ITD, ILD, interaural phase difference (IPD), interaural coherence, and cross-correlation-based representations. Such features are widely used in multi-channel machine hearing systems to preserve spatial structure for downstream tasks such as localisation, tracking, and target speaker extraction~\cite{Grothe2010SoundLocalization,joris2007matter}.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{3-literature/Images/ch2_binaural.pdf}
+    \caption{Illustration of the duplex theory of binaural hearing. (A) Two forms of ITD: fine-structure delay and envelope delay. (B) Illustration of ILD. (C) Binaural processing in the SOC, where the MSO receives bilateral excitation and the LSO receives ipsilateral excitation and contralateral inhibition via the MNTB. (D) Jeffress model for ITD estimation. Adapted from~\cite{binaural_1,binaural_2}.}
+    \label{fig:2_binaural}
+\end{figure}
+Physiologically, as illustrated in panel C of Figure~\ref{fig:2_binaural}, binaural cues are processed in specialised nuclei of the auditory brainstem after cochlear analysis, particularly within the superior olivary complex (SOC). The medial superior olive (MSO) is classically associated with interaural timing processing, whereas the lateral superior olive (LSO) is associated with interaural level processing through ipsilateral excitation and contralateral inhibition via the medial nucleus of the trapezoid body (MNTB). A classical explanation of ITD estimation is given by the Jeffress model, in which coincidence detector neurons receive delayed inputs from the two ears and fire maximally when the internal delays match the external interaural time difference~\cite{jeffress1948place} as shown in the D panel of Figure~\ref{fig:2_binaural}. Although mammalian binaural coding is now known to be more complex than this original delay-line account, the Jeffress framework remains influential as an intuitive model of neural binaural comparison and a useful inspiration for computational binaural hearing models~\cite{jeffress1948place,Ashida2011Jeffress,Grothe2010SoundLocalization}.
+
+Importantly, binaural interaction supports not only sound localisation, but also selective hearing in complex multi-source environments. In cocktail party scenarios, spatial separation between a target and competing interferers can enhance intelligibility through spatial release from masking and binaural unmasking. Experimental evidence suggests that these advantages depend on both better ear effects and binaural processing of interaural differences~\cite{hawley2004benefit,culling2004role}. More broadly, auditory perception in multi-talker scenes relies on both bottom-up spatial cue extraction and the active selection of behaviourally relevant sources~\cite{cocktail2}.
+
+A final mechanism of particular relevance is efferent modulation. In biological hearing, the olivocochlear efferent system provides descending control over peripheral auditory processing and can modulate cochlear gain and frequency selectivity, especially under noisy or behaviourally demanding conditions~\cite{Guinan2018Olivocochlear}. Behavioural evidence further suggests that such efferent regulation can support spatial hearing in noise~\cite{Andeol2011AuditoryEfferents}. For machine hearing, this does not imply a literal replication of the biological circuit; instead, it motivates adaptive front-end regulation as a physiologically grounded principle for robust spatial perception. In this thesis, this idea is abstracted into controllable binaural front-ends whose parameters are dynamically adjusted during inference.
+
+Furthermore, selective hearing is not merely a passive consequence of binaural cue encoding, but also depends on attention to behaviourally relevant auditory objects. In particular, auditory attention is shaped by both bottom-up acoustic evidence and top-down control as shown in Figure~\ref{fig:2_top_down}, through which the listener can bias perceptual processing toward a desired source while reducing the influence of competing sounds. From an auditory cognitive perspective, attention operates on perceptually organised sound objects, so the usefulness of binaural cues depends on how effectively the auditory system groups sound elements, selects a target stream, and suppresses interference for further processing~\cite{shinncunningham2008object}. From an engineering perspective, target speaker extraction can be viewed as a practical formalisation of binaural selective hearing, where spatial and speaker-specific information are jointly used to identify the desired source. This perspective also motivates part of the work in this thesis, where selective hearing is investigated through binaural target speaker extraction using prior information about the target speaker.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.85\linewidth]{3-literature/Images/ch2_top_down_att.png}
+    \caption{Illustration of top-down attention in human hearing. Image adapted from~\cite{spex}.}
+    \label{fig:2_top_down}
+\end{figure}
+% This idea motivates the transition in this thesis from binaural cue modelling to target speaker extraction in Chapter 5, and then to adaptive binaural front-end design for localisation and moving-speaker tracking in Chapters 6 and 7.
+
+% Selective hearing is particularly relevant to the thesis because it lies at the boundary between spatial cue extraction and task-driven perception. A listener in a cocktail-party scene does not merely localise all sources passively. Rather, the listener can prioritise one source, suppress others, and regulate attention based on top-down goals. In machine hearing, target speaker extraction represents one practical formalisation of this problem. However, many computational systems do not explicitly connect target-driven processing to biologically motivated binaural mechanisms. This is precisely the gap that motivates the progression from Chapter 5 to Chapter 7.
+
+% A final mechanism of special importance is efferent modulation. The medial olivocochlear system regulates cochlear gain and can influence how auditory input is amplified and resolved at the periphery. Guinan's review makes clear that efferent feedback is not an exotic side mechanism but part of how hearing remains functional in noisy and variable conditions (Guinan, 2018). Behavioural evidence further suggests that auditory efferents can support localisation in noise (Andeol et al., 2011). For machine-hearing research, this does not imply that one must reconstruct biological efferent circuitry literally. It does imply that front-end regulation is a legitimate and physiologically grounded design principle. In this thesis, ear-specific neural controllers and inference-time Q-factor modulation are treated as engineering abstractions of that principle.
+
+% [Insert Figure 2.1 here: Overview of the human auditory pathway highlighting cochlea, CN, MSO, LSO, IC, and MOC feedback, with annotations indicating how each mechanism maps onto thesis modules.]
+\section{Single-Channel Audio Front-Ends and Tasks} \label{lit:single-channel}
+Single-channel audio processing provides the most basic setting for front-end design in machine hearing, where the front-end can be viewed as a computational analogue of cochlear processing. The tasks considered in this thesis are mainly monaural speech and audio classification tasks, including speech emotion recognition, speaker identification, language identification, keyword spotting, acoustic scene classification, and music genre classification. Together, these tasks cover speech, paralinguistic, musical, and environmental sound analysis. The following section reviews representative front-end designs and DNN-based back-end models for these tasks.
+% Single-channel audio processing provided the most fundamental setting for front-end design in machine hearing. In this setting, the front-end primarily plays a role analogous to cochlear processing in the human auditory system. The single-channel tasks considered in this thesis are mainly audio and speech classification tasks, which aim to model the perception of auditory events from a monaural signal without relying on spatial information. Such tasks can, in principle, be performed using information available to a single ear, together with the cochlear adaptation mechanisms discussed in the previous section. Specifically, the tasks studied in this thesis include speech emotion recognition, speaker identification, language identification, keyword spotting, acoustic scene classification, and music genre classification. These tasks span several important domains of machine hearing, including speech content, paralinguistic attributes, music, and environmental sound analysis.
+
+% Accordingly, the following section reviews and compares different front-end designs and DNN based back-end architectures for the audio classification tasks considered in this thesis.
+\subsection{Fixed Front-Ends and Single-Channel Features} \label{lit:fixed_frontend}
+Fixed front-ends remain widely used in machine hearing because they are computationally efficient, interpretable, and often provide strong performance across a range of audio classification tasks. Among them, short-time Fourier transform (STFT) based spectrograms are the most fundamental representations, as they provide a time--frequency analysis of the input signal. From the complex-valued STFT, both magnitude and phase spectrograms can be derived, where the magnitude spectrum mainly reflects the distribution of signal energy across time and frequency.
+
+To better incorporate perceptual properties of human hearing, Mel spectrograms, particularly log-Mel spectrograms, have become one of the most widely used handcrafted audio representations~\cite{mel}. Compared with the linear frequency scale of the STFT, the Mel scale reallocates frequency resolution according to auditory perception, offering finer resolution at lower frequencies and a more compressed representation at higher frequencies. As illustrated in Fig.~\ref{fig:2_mel}, the input audio is first segmented into short frames and transformed into the frequency domain using the Fourier transform. The resulting power spectrogram is then passed through a Mel filterbank composed of overlapping triangular filters distributed according to the Mel scale. This scale is a perceptually motivated frequency scale based on human pitch perception, and is approximately linear below 1~kHz and logarithmic above 1~kHz~\cite{mel}. It is commonly defined as
+\begin{equation}
+f_m = 2595 \log_{10}\left(1 + \frac{f}{700}\right) - 0.53,
+\end{equation}
+where $f$ denotes the physical frequency in Hz and $f_m$ denotes the corresponding Mel frequency. After Mel filtering, logarithmic compression is applied to the spectral energies. This step performs dynamic range compression and is motivated by the fact that human perception of sound intensity is compressive rather than linear with respect to physical energy. As a result, the logarithmic transform provides a closer approximation to auditory loudness perception~\cite{davis1980mfcc}.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{3-literature/Images/ch2_mel.pdf}
+    \caption{Process of computing a Mel spectrogram.}
+    \label{fig:2_mel}
+\end{figure}
+
+Building on the log-Mel spectrogram, Mel-Frequency Cepstral Coefficients (MFCCs)~\cite{davis1980mfcc} further apply a discrete cosine transform (DCT) to obtain a compact cepstral representation. This transformation projects the log-Mel spectrum onto a cepstral basis, resulting in features that are more compact and less correlated across dimensions. Owing to these properties, MFCCs have been widely used in speech-related tasks, such as automatic speech recognition (ASR), speaker identification, language identification, and keyword spotting, where a compact representation of the short-term spectral envelope is often sufficient for classification~\cite{davis1980mfcc,mfcc_app1,mfcc_app2}.
+
+Apart from the Mel frequency scale, there are other auditory perception frequency scales based on  physiological measurements and psychoacoustic experiments to estimate the frequency distribution along the basilar membrane of the mammalian cochlea in the literature as follow:
+
+\textbf{Bark Scale}
+
+The Bark scale is based on the concept of critical bands and reflects the frequency selectivity of the auditory system. On this scale, each critical band has a width of approximately one Bark. The Bark scale is approximately linear at low frequencies (below 500Hz) and becomes more logarithmic at higher frequencies. One commonly used approximation is given by~\cite{bark}
+\begin{equation}
+f_B = \frac{26.81 f}{1960 + f} - 0.53
+\end{equation}
+where $f$ denotes frequency in Hz and $f_B$ is the corresponding value on the Bark scale.
+
+\textbf{ERB Scale}
+
+The equivalent rectangular bandwidth (ERB) scale is another auditory frequency scale motivated by the bandwidths of auditory filters. It provides a psychoacoustically motivated description of auditory frequency resolution and is widely used in auditory modelling and speech analysis~\cite{erb1,erb2}. A common expression for the ERB-rate scale is
+\begin{equation}
+f_e = 16.7 \log_{10}\left(1 + \frac{f}{165.4}\right)
+\end{equation}
+where $f$ is the frequency in Hz and $f_e$ denotes the ERB-rate value.
+
+\textbf{B{\'e}k{\'e}sy Scale}
+
+B{\'e}k{\'e}sy's work describes the relationship between characteristic frequency and position along the basilar membrane, thereby providing a place-frequency mapping of the human cochlea~\cite{bekesy}. A commonly used approximation is
+\begin{equation}
+f_{\mathrm{bek}} = 8000 \cdot 10^{-0.667x}, \qquad 0 < x < 3.5~\mathrm{cm}
+\end{equation}
+where $f_{\mathrm{bek}}$ is the characteristic frequency in Hz and $x$ is the distance from the basal end of the basilar membrane.
+
+Beyond applying different perceptual frequency scales, alternative filter designs have also been used in filterbank-based audio front-ends. In particular, gammatone filters are widely adopted as an approximation of human auditory filtering~\cite{gammatone}, while Gabor filters are often used because of their favourable time--frequency localisation properties~\cite{gabor}.
+
+Other fixed front-ends are based on different perceptual or signal-model assumptions. For example, gammatone filterbanks and cochleagram-like representations adopt an auditory-inspired frequency decomposition with non-uniform band allocation, resembling the frequency selectivity of the human cochlea~\cite{auditory_toolbox}. In contrast, the constant-Q transform (CQT)~\cite{cqt} uses geometrically spaced frequency bins with approximately constant relative bandwidth, providing a pitch-aligned representation that is particularly suitable for music related tasks~\cite{Mueller15_FMP_SPRINGER}. Figure~\ref{fig:2_features} compares three representative fixed front-ends: the STFT spectrogram, log-Mel spectrogram, and CQT representation. As shown in the figure, the log-Mel spectrogram compresses the frequency axis in a perceptually motivated manner, preserving greater detail at lower frequencies, which is often beneficial for speech analysis. By contrast, the CQT is commonly visualised using note labels on the frequency axis, as its geometrically spaced frequency bins are naturally aligned with musical pitch spacing.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{3-literature/Images/ch2_feature_comparison.png}
+    \caption{The STFT magnitude spectrogram, log-Mel spectrogram, and the CQT representation of a singing voice.}
+    \label{fig:2_features}
+\end{figure}
+% The main strength of fixed front-ends lies in their inductive bias. They provide a controlled, interpretable, and computationally efficient mapping from the input waveform to a task-ready representation. However, no single fixed front-end is universally optimal across different tasks, signal characteristics, and acoustic conditions. Their globally fixed analysis parameters limit their ability to adapt to variations in noise level, spectral content, and non-stationary environments. As a result, in acoustically challenging scenes, fixed front-ends may be less robust because they process all input conditions using the same predefined transformation.
+
+% They also simplify comparisons across methods because the front-end is not entangled with the back-end. Yet these strengths are also sources of limitation. A fixed front-end cannot decide, at inference time, that the current scene requires more aggressive normalisation, different temporal smoothing, or altered spectral selectivity. If the test condition differs materially from the training or design condition, fixed features can become misaligned with the downstream objective. 
+
+% This limitation becomes especially visible when the acoustic scene is non-stationary. Time-varying loudness, background music, competing speech, and sudden noise bursts affect different parts of the spectrum differently. A fixed log or cepstral transformation treats these changes uniformly. Even PCEN, when used with globally fixed parameters, still assumes a single operational regime. The practical question raised by this literature is therefore not whether fixed front-ends remain useful; clearly they do. The question is whether their robustness ceiling is fundamentally limited by the fact that their representational behaviour is predetermined rather than regulated online.
+
+\subsection{Learnable Front-ends}\label{lit:learnable_frontend}
+Fixed front-ends are limited by their predetermined parameterisation, which may reduce robustness under varying acoustic conditions and may not be optimal across different downstream tasks. For example, handcrafted features are not inherently adaptive to changes in input characteristics such as loudness, and fixed Mel-filterbanks may not always provide sufficiently robust harmonic representations for tasks such as children's ASR~\cite{shahnawazuddin2016pitch}. To address these limitations, increasing attention has been given to learnable front-ends, in which neural filtering layers are used to learn task-relevant representations directly from raw waveforms or other low-level signal representations~\cite{he2016deep,convtasnet,defossez2020real}. Unlike handcrafted filterbanks, these front-ends can be jointly optimised with the back-end model in an end-to-end manner, allowing the feature extraction process to adapt to the target task. As a result, learnable front-ends have been widely explored both as drop-in replacements for fixed front-ends and as modules operating on lower-level representations such as the STFT.
+
+In recent years, several types of neural filter layers have been investigated for constructing learnable front-ends. As illustrated in Fig.~\ref{fig:2_learnable_frontend}, these include standard convolutional layers~\cite{td_fbank,learnable_cnn2}, dilated convolutional layers~\cite{wav2vec}, and parametric neural filters such as Gaussian~\cite{neural_gaussian}, gammatone~\cite{learnable_cnn}, sinc-based~\cite{sincnet,sin2}, and Gabor filters~\cite{LEAF}. From a functional perspective, a learnable front-end typically consists of three stages: filtering, non-linear compression, and temporal pooling or downsampling. The filtering stage determines the spectral decomposition, the compression stage reshapes the dynamic range of the response, and the pooling stage controls temporal resolution while reducing redundancy.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.9\linewidth]{3-literature/Images/ch2_learnable_frontend.png}
+    \caption{Overview of representative partially and fully learnable front-ends, including time-domain filterbanks~\cite{td_fbank}, SincNet~\cite{sincnet}, and LEAF~\cite{LEAF}, together with a comparison to Mel filterbanks.}
+    \label{fig:2_learnable_frontend}
+\end{figure}
+
+A useful distinction can be made between unconstrained and parametric filter layers. Standard convolutional filters learn all coefficients freely from data, offering high flexibility but limited interpretability. In contrast, parametric neural filters are defined by a small number of trainable shape parameters with clearer physical meaning, such as cut-off frequency, centre frequency, or bandwidth. This parameterisation can substantially reduce the number of learnable parameters and improve interpretability, while still retaining sufficient flexibility to adapt the front-end to the task.
+
+Beyond the filtering stage, recent studies have also considered making later front-end operations learnable. For example, some approaches replace fixed log compression with trainable alternatives~\cite{original_pcen}. Meantime, the current learnable frontend that results in state-of-the-art performance in all downstream tasks enables all three stages to be learnable~\cite{LEAF}.
+
+When learnable front-ends are jointly optimised with the back-end for specific tasks, they can learn task-dependent parameters that yield more informative feature representations than fixed hand-crafted transforms. This reflects a broader shift from fixed signal processing pipelines towards task-specific trainable front-end design. Nevertheless, once training is completed, most learnable front-ends still rely on a fixed computation graph during inference. Consequently, their processing does not adapt dynamically to the input at test time, which may limit robustness in unseen environments and acoustically complex real-world scenes, such as those containing competing speakers, variations in source loudness, background music, and reverberation.
+% should be replaced
+\subsection{Pre-trained Audio Front-ends} \label{lit:pre-trained_frontend}
+As a parallel line of research, audio pre-training has recently led to substantial progress in audio representation learning, spanning both supervised and self-supervised paradigms~\cite{pretrained_1,pretrained_2,explore_pretrained}. These approaches typically pre-train large neural network models on large-scale external corpora to learn transferable high-level feature representations. Such pretrained front-ends may operate on spectral representations, as in AST~\cite{AST}, SSAST~\cite{SSAST}, and BYOL-A~\cite{explore_pretrained}, or directly on raw audio waveforms, as in HuBERT~\cite{hubert}, WavLM~\cite{wavlm}, and wav2vec 2.0~\cite{wav2vec2}.
+
+An example in Figure~\ref{fig:ch2_pre_trained} illustrates the AST model and its self-supervised extension, SSAST. As shown in Figure~\ref{fig:ch2_ast}, AST treats log-Mel spectrograms as sequences of 2D patches and processes them using a pure Transformer encoder, relying on self-attention to capture global time--frequency dependencies. In practice, AST is typically initialized from ImageNet-pretrained Vision Transformers, which enables strong performance across a range of audio classification tasks. SSAST, shown in Figure~\ref{fig:ch2_ssast}, extends AST by introducing a masked spectrogram patch modeling (MSPM) framework, allowing the model to learn directly from unlabeled audio through contrastive and reconstruction objectives on masked time--frequency patches. This makes SSAST more audio-native and improves its generalisation and transferability as a pretrained audio representation model.
+
+\begin{figure}[!t]
+    \centering
+    \begin{subfigure}[b]{0.38\linewidth}
+        \centering
+        \includegraphics[width=\linewidth,height=7cm,keepaspectratio]{3-literature/Images/ch2_ast_2.pdf}
+        \caption{Original AST~\cite{AST}}
+        \label{fig:ch2_ast}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.59\linewidth}
+        \centering
+        \includegraphics[width=\linewidth,height=7cm,keepaspectratio]{3-literature/Images/ch2_ast_1.pdf}
+        \caption{SSAST: AST with Self-supervised learning~\cite{SSAST}}
+        \label{fig:ch2_ssast}
+    \end{subfigure}
+    \caption{Illustration of a typical pretrained audio front-end architecture.}
+    \label{fig:ch2_pre_trained}
+\end{figure}
+
+As illustrated by the above examples, pretrained audio front-ends typically come with high computational cost and a strong reliance on large-scale pretraining data. In contrast, lightweight learnable audio front-ends focus mainly on low-level spectral feature extraction through a relatively small number of trainable parameters. Recent work~\cite{self_supervise_leaf} has shown that such lightweight front-ends, including SincNet and LEAF, can also benefit self-supervised audio pretraining. However, their representation capacity remains more limited than that of large pretrained models, and their effectiveness still depends heavily on the scale and diversity of the training data. By comparison, large pretrained front-ends are better able to generalise across diverse downstream tasks, largely due to their higher model capacity and training on large-scale datasets. 
+% These pre-trained models are learnable but not adaptive.
+\subsection{DNN Back-ends} \label{lit:frontend_backend}
+The back-end is typically implemented using a deep neural network that maps the extracted front-end representation to the target task output. In monaural audio classification systems, commonly used CNN-based back-end architectures include ResNet~\cite{resnet}, EfficientNet~\cite{efficientnet}, and MobileNetV2~\cite{mobilenetv2}.
+
+\begin{itemize}
+    \item \textbf{ResNet}~\cite{resnet} is a family of deep convolutional neural networks (CNN) built on residual learning. Its core idea is to introduce skip connections that allow the input of a layer to be added directly to its output, which eases the optimisation of deep networks and alleviates the degradation problem. Owing to its strong representation capability and stable training behaviour, ResNet has been widely adopted as a general-purpose back-end for audio classification tasks based on spectrogram-like inputs.
+
+    \item \textbf{EfficientNet}~\cite{efficientnet} is a family of convolutional neural networks designed to achieve a better trade-off between accuracy and efficiency than previous CNN architectures. Its effectiveness mainly arises from two design choices. First, EfficientNet scales network width, depth, and input resolution jointly using a compound scaling strategy, which is generally more effective than scaling only one dimension. Second, it adopts the mobile inverted bottleneck convolution (MBConv) blocks with squeeze-and-excitation modules~\cite{hu2018senet}. In the original LEAF work~\cite{LEAF}, EfficientNet-B0 was used as the back-end.
+
+    \item \textbf{MobileNetV2}~\cite{mobilenetv2} is a family of lightweight convolutional neural networks designed for efficient inference on resource-constrained devices. Its core building block is the inverted residual with a linear bottleneck, which reduces memory consumption and computational cost while maintaining competitive performance. As a result, MobileNetV2 is particularly suitable for compact audio classification systems with limited model budgets.
+\end{itemize}
+
+\section{Multi-Channel Audio Front-Ends and Selective Hearing} \label{lit:multi-channel}
+Multi-channel machine hearing extends monaural analysis by exploiting spatial differences across sensors or ears. These differences provide access to information that is unavailable from a single channel alone, including source location, source motion, spatial separation between target and interferers, and properties of the surrounding sound field. In the context of this thesis, the most relevant multi-channel tasks are sound source localisation, moving sound source tracking and audio conditioned target speaker extraction, particularly in binaural settings.
+
+These tasks are closely related to the binaural selective hearing mechanisms reviewed in Section~\ref{lit:binaural}. Human listeners can not only perceive the locations of multiple sound sources, but can also selectively attend to a desired source in the presence of movement, interference, and competing speakers. This ability depends on both bottom-up processing of binaural and spatial cues and top-down attentional control guided by prior knowledge of the target source. The following subsections review these task areas and the spatial features commonly used to support them, in order to clarify the front-end challenges that motivate the later chapters of this thesis.
+
+\subsection{Sound Source Localisation and Tracking} \label{lit:localisation_tracking}
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.85\linewidth]{3-literature/Images/ch2_localization.png}
+    \caption{Overview of classical and neural network based pipelines for sound source localisation and tracking.}
+    \label{fig:2_localization}
+\end{figure}
+Sound source localisation estimates the spatial position of an active source relative to the receiver, typically in terms of azimuth, elevation, and sometimes distance. Tracking extends this problem by requiring temporally consistent estimation as the source, the listener, or both move over time. Although the two tasks are closely related, they are not identical: localisation focuses on frame-level spatial inference, whereas tracking must additionally handle motion continuity, missed detections, false alarms, and changing scene dynamics~\cite{evers2020locata,doa1,track_2}.
+
+Classical multi-channel localisation methods are built on explicit modelling of spatial cues. Representative examples include the generalised cross-correlation (GCC) family, particularly GCC-PHAT~\cite{gcc_phat} for time-delay estimation, steered response power methods such as SRP-PHAT~\cite{grinstein2024srp,dibiase2001srpphat}, and subspace methods including MUSIC~\cite{schmidt1986music} and ESPRIT~\cite{roy1989esprit}, as illustrated in Figure~\ref{fig:2_localization}. The importance of those classical signal processing approaches lies in their clear connection to propagation geometry and physical interpretability. In binaural settings, such methods are often combined with interaural time and level cues, auditory filterbanks, or head-related transfer functions (HRTFs) to improve robustness under more realistic listening conditions~\cite{may2011probabilistic,woodruff2012binaural,wu2015hrtf3d}. However, despite their methodological clarity, classical approaches usually rely on restrictive assumptions about source sparsity, array geometry, direct-path dominance, or the number of active sources, and their performance often degrades in reverberant, noisy, or overlapping sources environments~\cite{doa3,track_2}.
+
+Binaural localisation introduces additional difficulties beyond microphone array based direction-of-arrival (DoA) estimation. With only two channels, the system must rely heavily on interaural disparities and on the direction dependent filtering imposed by the head and pinna. This gives rise to ambiguities, including front-back confusion and limited elevation precision, especially when cue reliability varies across frequency or is degraded by reverberation~\cite{Grothe2010SoundLocalization,Ashida2011Jeffress}. Earlier binaural systems, therefore, often exploited combinations of ITD, ILD, HRTF-derived spectral structure, or direct-path relative transfer functions (DP-RTFs) to improve localisation robustness~\cite{may2011probabilistic,li2017dprtf,ma2018topdown}. These binaural cue investigations remain important because they clarify which aspects of the binaural signal are most informative for spatial inference and why particular cues become unreliable under mismatch or strong reverberation.
+
+
+Recent work has shifted from hand-crafted localisation algorithms to data-driven neural models that directly learn the mapping from spatial representations to source position, as shown in Figure~\ref{fig:2_localization}. These models commonly operate on spectrograms, auditory filterbank features, IPD/ILD maps, cross-correlation (CC) functions, DP-RTF representations, or hybrid combinations of such cues \cite{doa3,Yang2021DeepDPRTF,hu2023temporalattention}. As a result, neural localisation systems are no longer limited to conventional DoA estimation, but can support a broader range of formulations, including sector-based detection with fine-grained regression, joint prediction of source activity and DoA, joint localisation and distance estimation, and 3D multi-source localisation without prior knowledge of source count \cite{DeepEar,Wang2023FramewiseMSSL,fu25_interspeech,track_2}.
+
+Specifically, recent binaural localisation models show three converging trends. First, many systems adopt multi-task formulations that jointly estimate source activity and location, avoiding the mismatch introduced by separate detection and localisation stages. For example, DeepEar~\cite{DeepEar} combines GCC-PHAT with learned auditory representations in a sector-wise framework for multi-source localisation without assuming a fixed source count, while related framewise models similarly couple source detection with azimuth estimation~\cite{Wang2023FramewiseMSSL}. Second, binaural localisation is moving beyond 2D azimuth estimation toward richer formulations that also include elevation, distance, or both. This is particularly important for embodied hearing systems, hearing aids, and robotics, where spatial awareness is inherently three-dimensional. For instance, AuralNet~\cite{fu25_interspeech} addresses 3D multi-source binaural localisation using a hierarchical coarse-to-fine design, while Krause et al. study joint direction and distance estimation for a moving listener~\cite{track_2}. Third, localisation is increasingly studied together with temporal dynamics and tracking. Benchmark efforts such as LOCATA have highlighted the importance of dynamic acoustic scenes involving source or receiver motion~\cite{evers2020locata}, and recent work has shown that motion cues can improve robustness under reverberation and ambiguity, particularly in binaural settings where head or listener movement helps disambiguate direction and distance~\cite{doa1,ipdnet,ma2017headmovements,track_2}.
+
+At the same time, these studies show that the choice of front-end representation remains central to binaural localisation performance. Some approaches rely on compact spatial cue maps such as GCC-PHAT~\cite{Tokala2025BinauralLocEAA}, while others use auditory filterbank features combined with cross-correlation-based representations~\cite{DeepEar,fu25_interspeech}. Other systems integrate sequence modelling with magnitude spectrograms or direct-path disparity features~\cite{Kuang2025BASTMamba,Yang2021DeepDPRTF}. Taken together, these results suggest that recent gains in binaural localisation come less from any single cue in isolation than from effective combinations of spatial representation, output design, and temporal modelling.
+
+\subsection{Multi-channel Target Speaker Extraction} \label{lit:tse}
+Audio conditioned target speaker extraction (TSE) can be viewed as a computational formalisation of top-down selective hearing, as illustrated in Figure~\ref{fig:2_top_down} and discussed in Section~\ref{lit:binaural}. In the binaural case, the general TSE paradigm is illustrated in Figure~\ref{fig:2_tse}. Given a multi-channel recording, the received mixture signal can be expressed as~\cite{tse_overview}
+\begin{equation}
+\mathbf{y}^{m} = \mathbf{x}_{s}^{m} + \sum_{k \ne s} \mathbf{x}_{k}^{m} + \mathbf{v}^{m},
+\label{eq:tse_mixture_signal}
+\end{equation}
+where $\mathbf{y}^{m} = [y^{m}[0], \ldots, y^{m}[T]] \in \mathbb{R}^{T}$ denotes the received mixture signal at channel $m$, $\mathbf{x}_{s}^{m} \in \mathbb{R}^{T}$ is the target speech signal, $\mathbf{x}_{k}^{m} \in \mathbb{R}^{T}$ denotes interfering speech signals from other speakers, and $\mathbf{v}^{m} \in \mathbb{R}^{T}$ represents background noise. Here, $T$ is the signal length in samples, $m$ is the channel index, $s$ is the index of the target speaker, and $k$ indexes the interfering speakers.
+
+The objective of TSE is then to estimate the target speech $\hat{\mathbf{x}}_{s}$ from the mixture recording $\mathbf{y}$, given an auxiliary audio clue $\mathbf{C}_{s}$ that specifies the desired speaker. This can be formulated as
+\begin{equation}
+\hat{\mathbf{x}}_{s} = \mathrm{TSE}(\mathbf{y}, \mathbf{C}_{s}; \boldsymbol{\theta}^{\mathrm{TSE}}),
+\label{eq:tse}
+\end{equation}
+where $\boldsymbol{\theta}^{\mathrm{TSE}}$ denotes the parameters of the neural network based TSE model. As shown in Figure~\ref{fig:2_tse}, the target clue is typically transformed into a speaker embedding by a speaker encoder and then used to condition the speaker extractor. It is worth noting that the target audio clue should contain speech from the same speaker as the desired target, but should not be identical to the target utterance to be extracted. Its role is to provide speaker identity information, rather than the linguistic content of the target signal.
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.95\linewidth]{3-literature/Images/ch2_TSE.pdf}
+    \caption{The paradigm of target speaker extraction model, applied the binaural case as an example.}
+    \label{fig:2_tse}
+\end{figure}
+% Beamforming assisted extraction combines neural target estimation with classical spatial filtering. Rather than directly predicting beamforming weights, the neural network typically estimates target related intermediate quantities, such as time-frequency masks, which are then used to compute the spatial covariance matrices of the target speech and the interference or noise. These covariance matrices are subsequently used to derive the weights of a Minimum Variance Distortionless Response (MVDR), Generalised Eigenvalue (GEV), or related beamformer. Representative examples include the multi-channel SpeakerBeam framework and its extensions~\cite{speakerbeam1,speakerbeam_2}, the neural spatial filter guided by directional features~\cite{neural_spatial_filter}, and the beamformer guided target speaker extraction framework~\cite{elminshawi2023bgtse}. Furthermore, models such as L-SpEx~\cite{ge2022lspex} integrate target speaker conditioning with localisation and beamforming related spatial features within a more unified extraction framework.
+
+% The spatial feature conditioned extraction paradigm is to combine audio clues with spatial features such as IPD, ILD, CC or other directional representations, so that the network can jointly exploit speaker identity and spatial structure to separate the desired source from interfering speakers~\cite{tse_overview}. Representative examples of spatial feature conditioned extraction include direction awared SpeakerBeam~\cite{li2019directionaware}, multi-modal multi-channel target speech separation frameworks that jointly exploit spectral, spatial, and directional features~\cite{gu2020multimodal}, and neural spatial filtering approaches assisted by directional information~\cite{neural_spatial_filter}.
+Recent multi-channel neural target speaker extraction systems can be broadly grouped into three architectures: beamforming assisted extraction, spatial feature conditioned extraction, and end-to-end multi-channel extractors.
+
+Beamforming assisted extraction combines neural target estimation with classical spatial filtering. Rather than directly predicting beamforming weights, the neural network typically estimates target related intermediate quantities, such as time-frequency masks, which are then used to compute the spatial covariance matrices of the target speech and the interference or noise. These covariance matrices are subsequently used to derive the weights of a Minimum Variance Distortionless Response (MVDR), Generalised Eigenvalue (GEV), or related beamformer. This line of work includes the multi-channel SpeakerBeam framework and its extensions~\cite{speakerbeam1,speakerbeam_2}, as well as the beamformer guided target speaker extraction framework~\cite{elminshawi2023bgtse}.
+
+The spatial feature conditioned extraction paradigm combines target-speaker clues with explicitly computed spatial features, such as IPD, ILD, cross-correlation, or other directional representations, so that the network can jointly exploit speaker identity and spatial structure to separate the desired source from interfering speakers~\cite{tse_overview}. Work in this paradigm includes Direction-Aware SpeakerBeam~\cite{li2019directionaware}, multi-modal multi-channel target speech separation frameworks that jointly exploit spectral, spatial, and directional features~\cite{gu2020multimodal}, and neural spatial filtering approaches assisted by directional features~\cite{neural_spatial_filter}. 
+
+% need further revised
+Moreover, end-to-end multi-channel extractors aim to recover the target speech directly from multi-channel mixtures within a unified neural architecture, without relying on a separate beamforming stage or a hand-crafted spatial feature pipeline. For instance, L-SpEx, which uses target speaker conditioning to guide a speaker localizer and then integrates the resulting spatial cues into an end-to-end extraction framework~\cite{ge2022lspex}. More recent work has further explored end-to-end multi-microphone speaker extraction using relative transfer functions, showing that spatial structure can also be incorporated more directly into a unified neural extractor~\cite{eisenberg2025rtf}. 
+
+In addition to the extractor itself, the target audio clue is typically encoded by a speaker encoder that learns an embedding representing the target speaker's vocal identity. This encoder may be trained jointly with the extraction network or adopted from a separately pretrained speaker recognition model~\cite{voicefilter,delcroix2018speakerbeam}. 
+
+Despite the rapid progress of multi-channel TSE, most existing systems are developed for microphone arrays with more than two channels, which differs substantially from human binaural hearing. As a result, an important gap remains in establishing a binaural target speaker extraction framework that is more consistent with the two ear listening mechanism of human auditory perception.
+% most of TSE model are based on multi-channel recordings but less focus on binaural, there has some binaural TSE work recently, which is the new trade
+\subsection{Widely used Binaural features} \label{lit:binaural_feature}
+\begin{table*}[!ht]
+\centering
+\caption{Representative spatial feature and back-end designs in binaural localisation, dynamic localisation, and target speaker extraction.}
+\label{tab:binaural_feature_summary_extended}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{
+>{\centering\arraybackslash}m{1.8cm}
+>{\centering\arraybackslash}m{2.45cm}
+>{\raggedright\arraybackslash}m{3.9cm}
+>{\raggedright\arraybackslash}m{2.75cm}
+>{\raggedright\arraybackslash}m{4.25cm}}
+\hline
+\hline
+\textbf{Category} & \textbf{Author \& Year} & \textbf{Feature / conditioning} & \textbf{Backend} & \textbf{Task} \\
+\midrule
+\multirow{9}{*}{\centering\textbf{Localization}}
+& Woodruff \& Wang, 2012~\cite{woodruff2012binaural}
+& ITD+ILD+pitch cues
+& GMM+ML search
+& Multiple-source binaural localisation (azimuth) \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Li et al., 2017~\cite{li2017dprtf}
+& DP-RTF
+& CGMM + sparse likelihood
+& Multi-source DoA estimation and source counting \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Vecchiotti et al., 2019~\cite{Vecchiotti2019WaveLoc}
+& Gammatone-based time domain filtering
+& CNN+FC
+& Binaural localisation (azimuth) \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Yang et al., 2021~\cite{Yang2021DeepDPRTF}
+& Log-magnitude + phase (DP-RTF)
+& CRNN
+& Robust DoA estimation \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Wang et al., 2023~\cite{Wang2023FramewiseMSSL}
+& ITD+ILD+MFCC+Mel
+& CNN
+& Framewise multiple sound source localisation and counting \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Hu et al., 2023~\cite{hu2023temporalattention}
+& Binaural spectro-spatial representation
+& Temporal attention network
+& Robust binaural localisation \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Tokala et al., 2025~\cite{Tokala2025BinauralLocEAA}
+& GCC-PHAT
+& CRNN
+& Binaural localisation in noise \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Kuang et al., 2025~\cite{Kuang2025BASTMamba}
+& Magnitude spectrogram
+& Mamba/Transformer encoder
+& Binaural localisation \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Fu et al., 2025~\cite{fu25_interspeech}
+& Log-Gammatone + CC
+& Hierarchical attention DNN
+& 3D multi-source binaural localisation \\
+\midrule
+
+\multirow{3}{*}{\centering\textbf{Tracking}}
+& Ma et al., 2017~\cite{ma2017headmovements}
+& Binaural cues + head movement information
+& DNN
+& Multiple-source binaural localisation with head motion \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Krause et al., 2024~\cite{track_2}
+& Magnitude + ILD + sin/cos IPD + motion features
+& CNN/GRU multi-task model
+& Joint direction and distance estimation for a moving listener \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Wang et al., 2024~\cite{ipdnet}
+& STFT coefficients
+& Full-band and narrow-band fusion network
+& Multiple moving-speaker tracking \\
+\midrule
+
+\multirow{3}{*}{\centering\textbf{TSE}}
+& Ellinson \& Gannot, 2025~\cite{ellinson2025bitsehrtf}
+& Complex STFT+target HRTF/DOA cue
+& Complex U-Net + bottleneck self-attention
+& Binaural target speaker extraction \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Alcala Padilla et al., 2025~\cite{alcalapadilla25_interspeech}
+& STFT+target DOA vector
+& GCBFSNet + DOA modules
+& Location-aware target speaker extraction for hearing aids \\
+\cmidrule(l{2pt}r{2pt}){2-5}
+
+& Saha Shetu et al., 2025~\cite{shetu2025spatialgan}
+& STFT+encoded DOA
+& Conditional GAN-based extractor
+& Spatial target speaker extraction \\
+\hline
+\hline
+\end{tabular}
+\end{table*}
+Recent representative binaural localisation, tracking, and selective hearing systems are built on a relatively small set of spatial cue families derived from binaural recordings, as summarized in Table~\ref{tab:binaural_feature_summary_extended}. For localisation and tracking, the most commonly used representations fall into three broad categories: correlation-based cues, such as GCC-PHAT and CC, left--right ear disparity cues, such as ITD, ILD, and IPD, and spectral representations, such as MFCCs, magnitude spectrograms, and auditory filterbank features. In addition, transfer function based representations, including DP-RTF and direct-path phase features, are often adopted because they provide more robust summaries of spatial structure under noise, reverberation, and source overlap \cite{li2017dprtf,Yang2021DeepDPRTF}. Auditory spectrograms, particularly gammatone and log-gammatone representations, are also widely used because they preserve per-ear spectral structure in an auditory perceptually motivated domain \cite{DeepEar,fu25_interspeech}.
+
+By contrast, many recent binaural or spatially conditioned target speaker extraction systems applied STFT features, because speech reconstruction requires detailed time--frequency magnitude and phase information to be preserved. In this setting, spatial information is often incorporated through auxiliary conditioning cues, such as DOA vectors or HRTF-based representations of the target source, rather than through conventional speaker identity embeddings extracted from an enrollment utterance \cite{ellinson2025bitsehrtf,alcalapadilla25_interspeech}. Taken together, these studies suggest that recent progress arises less from any single dominant cue than from increasingly effective combinations of feature representation, task formulation, and temporal modelling.
+\section{Acoustic Environment Modeling} \label{lit:acoustic_context}
+Whereas the spatial hearing tasks reviewed in Section~\ref{lit:multi-channel} are primarily concerned with source-centred perception, acoustic environment modelling aims to infer properties of the surrounding space from the recorded signal itself. Human listeners perceive not only sound objects such as speakers or events, but also characteristics of the environment, for example how reverberant a space is, whether a source is near or far, and whether reflections are likely to enhance or degrade intelligibility. In machine hearing, such environmental factors are equally important because they shape the acoustic evidence available for downstream tasks, including recognition, localisation, separation, and tracking~\cite{ratnam2003blind,ace,vanwaterschoot2025deep}.
+
+In reverberant environments, the observed signal is determined not only by the source content, but also by the interaction between direct propagation, early reflections, late reverberation, room geometry, and source directivity. As illustrated in Figure~\ref{fig:2_acoustic_context}, sound received in an enclosure typically consists of a direct path together with reflected components. The temporal structure of these reflections, including early and late reverberation, characterises the acoustic reverberation behaviour of the environment and can be described by the room impulse response (RIR), as shown in the right panel of Figure~\ref{fig:2_acoustic_context}. 
+
+Acoustic context, however, is not limited to the reverberation properties, but also includes attributes such as clarity, room geometry, and source directivity. Estimating such parameters provides a structured way to describe the surrounding acoustic environment. A machine-hearing system that can infer this context may therefore be better equipped to interpret scene variability and adapt its internal processing accordingly. This perspective is particularly relevant to the present thesis, where Chapter~\ref{c:tc6} extends the scope beyond source-centred perception and proposes a unified framework for estimating acoustic context attributes from spatial audio recordings.
+\subsection{Representative Acoustic Context Parameters} \label{lit:acoustic_parameters}
+This section presents representative acoustic context parameters used in this thesis to describe the acoustic environment, including source spatial characteristics, room acoustic properties, and the relationship between the sound field and room geometry. Estimating these parameters enables a more holistic perception of the environment and supports acoustic scene understanding.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\linewidth]{3-literature/Images/ch2_acoustic_context.pdf}
+    \caption{An illustration of the indoor acoustic scenario with reverberations and the corresponding RIR, illustrating the direct path, early reflections, and late reflections}
+    \label{fig:2_acoustic_context}
+\end{figure}
+
+\textbf{Direct-to-Reverberant Ratio (DRR)}
+
+The direct-to-reverberant ratio (DRR) quantifies the relative strength of the direct sound path and the reverberant path in an acoustic enclosure. It is an important descriptor of source environment interaction, as it is closely related to perceived source distance and room acoustics. A common definition is given by~\cite{falcon2018machine}
+\begin{equation}
+DRR_{dB} = 10\cdot \log_{10} \left( \frac{\int_{0}^{2.5 \text{ ms}} p^2(t)\, dt}{\int_{2.5 \text{ ms}}^{\infty} p^2(t)\, dt} \right),
+\label{ch2:drr}
+\end{equation}
+where $p(t)$ denotes the acoustic pressure response or RIR. In this formulation, the numerator approximates the direct path energy, while the denominator corresponds to the reverberant energy, with a 2.5~ms tolerance window commonly adopted in practice~\cite{ace}. A higher DRR indicates a stronger direct sound relative to reverberation.
+
+\textbf{Reverberation Time (\texorpdfstring{$T_{30}$}{T30})}
+Reverberation time describes how long sound energy persists in an enclosure after the source has stopped. In classical room acoustics, \(T_{60}\) is defined as the time required for the sound energy to decay by 60\,dB relative to its steady-state level. In practice, however, measured RIRs often do not provide a full 60\,dB decay before the noise floor is reached.
+
+For this reason, room acoustics standards commonly estimate reverberation time over a shorter decay range and extrapolate it to the equivalent 60\,dB decay. The parameter \(T_{30}\) is obtained by fitting a straight line to the decay curve between \(-5\) and \(-35\)\,dB, and extrapolating this slope to estimate the corresponding 60\,dB decay time~\cite{kuttruff2016room,ISO3382_2}. Under the usual assumption of approximately linear decay in this region, \(T_{30}\) remains proportional to \(T_{60}\) while being more robust in practical measurements. In this thesis, \(T_{30}\) is used as the reverberation time parameter.
+
+% Reverberation time describes how long sound energy persists in an enclosure after the source has stopped. It is a fundamental descriptor of room acoustics, reflecting the degree of acoustic persistence of the environment. In practice, reverberation decay is commonly quantified using metrics such as \(RT_{60}\) and \(T_{30}\). While \(RT_{60}\) refers to the time required for a 60~dB decay, \(T_{30}\) estimates this behaviour from a 30~dB decay region where the energy decay curve is typically more stable and approximately linear. A larger \(T_{30}\) indicates slower energy decay, which is generally associated with larger or more reflective spaces, whereas a smaller \(T_{30}\) corresponds to faster decay in more acoustically damped environments.
+\textbf{Clarity (\texorpdfstring{$C_{50}$}{C50})}
+
+The clarity index, $C_{50}$, quantifies the balance between early and late reflections within a room, focusing on the first 50 ms of the impulse response. It is defined similarly to the DRR in Eq.~\eqref{ch2:drr}, but with a tolerance window extended to 50 ms. Early energy arriving within this 0--50\,ms window generally supports speech clarity and intelligibility, whereas energy arriving later than 50\,ms is perceived primarily as reverberation and, when excessive, can reduce the temporal definition of the speech signal. Therefore, higher $C_{50}$ values indicate a higher proportion of early 
+to late energy and are associated with better speech clarity in a given acoustic environment.
+
+\textbf{Room Geometry}
+
+Room geometry describes the size and shape of an enclosure, among which room volume is one of the most representative parameters. It is closely related to reverberation behaviour and therefore provides useful information about the acoustic environment. Under ideal diffuse field assumptions, the relationship between room volume and reverberation time can be approximated by Sabine's equation~\cite{kuttruff2016room}:
+\begin{equation}
+T_{60}(b) \approx 0.16\frac{V}{\bar{\alpha}(b)\cdot S},
+\end{equation}
+where \(V\) is the room volume, \(S\) is the total surface area, and \(\bar{\alpha}(b)\) denotes the area weighted mean absorption coefficient for the \(b^{th}\) subband. This relationship highlights that reverberation characteristics are influenced not only by room size, but also by frequency-dependent surface absorption.
+
+\textbf{Sound Source Orientation}
+
+In spatial audio, multi-sensor recordings provide not only information about source position, but also cues related to source directivity. The direction of arrival (DoA) is commonly used to describe the spatial position of a sound source relative to the microphone, typically in terms of azimuth (\(\theta\)) and elevation (\(\phi\)). However, DoA does not directly describe whether the source is facing toward or away from the receiver. This property is referred to as source orientation. Although source position is often the primary descriptor in spatial audio, source orientation is also important because it affects radiation directivity and the resulting recorded spatial-acoustic pattern.
+
+Figure~\ref{ch2:doa_ori} illustrates the distinction between DoA and orientation. While both are related to the same spatial configuration, DoA describes the location of the source relative to the microphone, whereas orientation characterises the extent to which the source is facing the microphone. In this thesis, source orientation is parameterised by a scalar score \(\kappa \in [-1,1]\), defined as
+\begin{equation}
+\kappa = \cos(\pi - \theta)\cos(\phi),
+\end{equation}
+where \(\kappa = 1\) indicates that the source is directly facing the microphone, whereas \(\kappa < 0\) indicates that the source is oriented away from the microphone.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.75\columnwidth]{3-literature/Images/ch2_orientation.pdf} 
+\caption{Illustration of the difference between source DoA and source orientation.}
+\label{ch2:doa_ori}
+\end{figure}
+
+\subsection{Acoustic Context Estimation from Single-Channel Audio} \label{lit:acoustic_single}
+Acoustic context estimation has been widely studied in the single-channel setting, mainly because monaural reverberant recordings are more readily available than spatial audio data. In such signals, room acoustics leave observable traces in temporal decay, spectral coloration, modulation patterns, and onset-to-decay structure, which can be exploited for blind estimation of room-acoustic parameters. Early work focused mainly on reverberation-related quantities. For example, Ratnam et al.~\cite{ratnam2003blind} proposed a blind reverberation-time estimator based on statistical modelling of reverberant decay, while L\"ollmann et al.~\cite{lollmann2012blind} improved robustness through subband free-decay analysis and decay-rate estimation. 
+
+With the growth of data-driven approaches, single-channel acoustic context estimation has increasingly shifted toward neural-network-based methods. Early deep learning work mainly focused on reverberation related parameters. For example, Gamper and Tashev~\cite{blind_t60_cnn} proposed a CNN-based method for direct regression of \(T_{60}\) from reverberant speech, while Xiong et al.~\cite{auditory_inspired_acoustic} combined auditory-inspired acoustic features with an Artificial Neural Network (ANN) back-end to estimate reverberation-related parameters. More recent studies have moved beyond single-parameter estimation. In particular, Sanchez Lopez et al.~\cite{crnn_1} proposed a Convolutional Recurrent Neural Network (CRNN) based framework for jointly estimating a broad set of acoustic parameters, including Signal-to-Noise Ratio (SNR), Speech Transmission Index (STI), \(T_{60}\), \(C_{50}\), and DRR. Other work has considered a narrower joint estimation setting, focusing specifically on reverberation-related quantities such as DRR and \(T_{60}\) from single microphone speech observations~\cite{joint_est_1}. Beyond these joint estimation frameworks, researchers have also explored more task-specific directions, including masking based DRR estimation~\cite{blstm_mask} and online estimation of reverberation time and clarity under dynamic acoustic conditions~\cite{deep_T60_C50}. In parallel, benchmarking efforts such as the ACE Challenge~\cite{ace} have helped standardise evaluation and highlighted the difficulty of generalising across mismatched rooms, sources, and noise conditions. Overall, these studies demonstrate that useful acoustic context can be inferred from monaural signals.
+
+Despite these advances, single-channel acoustic context estimation remains fundamentally constrained, since source characteristics and room effects are strongly entangled in monaural signals. Spectral colouration and decay behaviour may reflect not only reverberation, but also source dependent or recording dependent factors~\cite{ace,vanwaterschoot2025deep}. In addition, the absence of explicit spatial structure makes it difficult to recover direction related acoustic context, such as source orientation or more robust distance cues. 
+
+\subsection{Acoustic Context Estimation from Spatial Audio} \label{lit:acoustic_spatial}
+Compared with single channel signals, spatial audio recordings provide a stronger basis for acoustic environment modelling because they preserve directional and inter-channel structure in addition to spectral energy. Depending on the recording setup, this structure may appear as binaural differences, array-based phase and level relations, spatial covariance, acoustic intensity, or spherical-harmonic components. These cues are informative because the acoustic environment shapes not only the overall energy, but also its distribution across directions, channels, and time-frequency regions.
+
+Early spatial approaches showed that room acoustic parameters such as DRR can be estimated more robustly when spatial structure is explicitly modelled. For example, Hioka et al.~\cite{cov_feature} estimated DRR using a spatial correlation model that separates direct sound from reverberation, while Chen et al.~\cite{nofoa_trad_drr} used first-order microphone signals and coherence based analysis of pressure and particle velocity. These studies demonstrate that reverberation-related parameters are encoded not only in temporal decay, but also in the spatial organisation of the sound field.
+
+Recent deep learning based approaches have extended this idea to broader spatial audio settings. For instance, Srivastava et al.~\cite{cnn_encoder} demonstrated that binaural speech recordings can support blind estimation of both geometrical and acoustical room properties, including room volume, surface area, and frequency-dependent reverberation time. In parallel, the growing availability of annotated spatial audio datasets has made it increasingly feasible to train unified learning systems for spatial acoustic estimation. The Spatial LibriSpeech dataset, for example, provides recordings annotated with source position, speaking direction, room geometry, and room acoustic labels, thereby supporting joint study of source related and environment related estimation tasks~\cite{spatial_librispeech}.
+
+Beyond task-specific estimators, the broader literature increasingly suggests that effective spatial representations should preserve both spectral structure and spatial directivity. In related spatial audio domains, features such as ambisonics intensity vector representations~\cite{doa_dnn_foa} and Spatial Cue-Augmented Log-Spectrogram (SALSA) type spectrograms~\cite{salsa,salsa_lite} have demonstrated the benefit of jointly encoding directional cues and time--frequency energy patterns for downstream learning tasks. However, many existing approaches remain specialised to a single task, a single target parameter, or a specific recording format. Moreover, spatial audio representations have been used predominantly for direction and localisation related tasks, while their application to deep learning based acoustic context estimation remains relatively limited.
+This limitation highlights the need for spatial representations that are better suited to broad acoustic context estimation, particularly for spatial audio formats such as first-order ambisonics (FOA).
+
+\section{Databases and Evaluation Approaches} \label{lit:database_eval}
+This section presents an overview of the main datasets used throughout this thesis for machine hearing tasks validation, including speech and audio corpora, together with the datasets used to simulate binaural audio with room reverberation.
+\subsection{Speech/Audio Corpus} \label{lit:database}
+
+\textbf{ESC-50}
+
+ESC-50 ~\cite{esc50} is used for environmental sound classification. It contains 2{,}000 environmental audio recordings from 50 classes, with 40 recordings per class. Each recording is 5 seconds long, sampled at 44.1~kHz, and annotated with a single class label. Owing to its relatively small size, performance on ESC-50 is typically evaluated using the 5-fold cross validation approach.
+
+\textbf{FMA}
+
+The Free Music Archive (FMA) dataset~\cite{fma} is a benchmark dataset for music information retrieval and is available in multiple subsets of different scales. In this thesis, the FMA small (FMA-S) subset is adopted for the music genre classification task. It comprises 8{,}000 audio clips sampled at 44.1~kHz, each with a duration of 30 seconds, spanning 8 music genres with 1{,}000 clips in each genre.
+
+\textbf{CREMA-D}
+
+CREMA-D ~\cite{crema_d} is used for the speech emotion classification task. It contains 7{,}442 audio clips sampled at 16~kHz, collected from 91 actors, including 43 female and 48 male speakers. Each speaker utters a subset of 12 sentences with one of six emotion categories: anger, disgust, fear, happiness, neutral, and sadness. The emotional intensity is further annotated at four levels: low, medium, high, and unspecified. Following the evaluation protocol adopted in~\cite{explore_pretrained}, the speakers are split into training, validation, and test sets in a 7:1:2 ratio without speaker overlap, and classification accuracy is reported as the evaluation metric.
+
+\textbf{SpeechCommand-V2}
+
+The Google Speech Commands V2 dataset~\cite{speechcommands} is used for the keyword spotting task in this thesis. It contains 105{,}829 one-second utterances from 2{,}618 speakers, recorded at a sampling rate of 16~kHz and labelled with one of 35 spoken command classes. Following the standard split provided with the dataset, the utterances are divided into training, validation, and test sets containing 84{,}843, 9{,}981, and 11{,}005 samples, respectively. In this thesis, the full 35-class classification task is considered, and classification accuracy is used as the evaluation metric. No class rebalancing is applied during either training or evaluation.
+
+\textbf{VoxForge}
+
+The VoxForge dataset~\cite{voxforge} is an open, community-contributed speech corpus originally developed for ASR model. It consists of user-submitted transcribed speech recordings. In this thesis, VoxForge is used for the language identification task, following the multilingual release that contains six language classes: English, Spanish, French, German, Russian, and Italian. Following the experimental setting adopted in~\cite{LEAF}, the dataset is divided into training and test sets containing 126{,}610 and 18{,}378 utterances, respectively.
+
+\textbf{VoxCeleb1}
+
+The VoxCeleb1 dataset~\cite{voxceleb} is adopted for the speaker identification task in this thesis. It is a large-scale speech dataset containing 153{,}516 utterances from 1{,}251 speakers, with a total duration of approximately 189 hours. All audio recordings are sampled at 16~kHz. Following the default identification protocol of VoxCeleb1, the data are partitioned into training, development, and test sets with 138{,}316, 6{,}904, and 8{,}251 utterances, respectively. The same 1{,}251 speaker identities are present across all three subsets.
+
+\textbf{LibriSpeech}
+
+LibriSpeech~\cite{librispeech} is a large-scale corpus of approximately 1{,}000 hours of 16~kHz read English speech derived from public-domain LibriVox audiobooks. It provides manually aligned text transcriptions together with standard predefined training, development, and test subsets, including train-clean-100, train-clean-360, train-other-500, dev-clean, dev-other, test-clean, and test-other. Speaker level metadata are also available for each subset. Due to its scale and rich annotations, LibriSpeech is widely used in automatic speech recognition and is often adopted as a clean speech source for generating simulated datasets. In this thesis, it is used to construct binaural target speaker extraction data.
+
+\textbf{TIMIT}
+
+The TIMIT dataset~\cite{timit} is a widely used speech corpus consisting of single-channel recordings sampled at 16~kHz from 630 speakers drawn from eight major American English dialect regions. It provides time-aligned orthographic, phonetic, and word-level transcriptions for each utterance, which have been manually verified. The corpus includes predefined training and test subsets designed to ensure balanced phonetic and dialectal coverage. These subsets contain 462 and 168 speakers, respectively, with no speaker overlap between them. In this thesis, TIMIT is used as the clean speech source for generating speaker localisation and tracking data.
+
+\textbf{MUSAN}
+
+The MUSAN dataset~\cite{musan} is a publicly available corpus containing music, speech, and noise recordings. It is widely used in speech processing as a source of additive interference for data augmentation and robustness evaluation~\cite{x_vector}. The corpus includes approximately 60 hours of speech, 42 hours of music, and more than 900 noise recordings~\cite{musan}. In this thesis, MUSAN is employed to generate babble noise and background music for the simulation of complex acoustic environments.
+
+\subsection{Binaural and Room Simulation} \label{lit:database_brir}
+
+The following datasets are used for binaural signal generation by convolving their impulse responses with single-channel source signals. They include both head-related impulse response (HRIR) datasets and binaural room impulse response (BRIR) datasets. While HRIRs primarily represent binaural spatial filtering under near free-field conditions, BRIRs additionally capture room acoustic effects, including reflections and reverberation.
+
+\textbf{TU-Berlin Anechoic}
+
+TU-Berlin Anechoic dataset~\cite{kemar} contains BRIRs measured in the anechoic chamber of Technische Universität Berlin using a KEMAR dummy head. The data are sampled in the horizontal plane ($0^\circ - 360^\circ$) at \(1^\circ\) angular resolution for source distances of 0.5, 1, 2, and 3 m. Owing to the anechoic measurement condition, the dataset mainly captures binaural spatial cues with negligible room reverberation, making it suitable for generating near free-field binaural signals from monaural recordings.
+
+\textbf{TU-Berlin Auditorium 3}
+
+The TU-Berlin Auditorium 3 dataset~\cite{auditorium3} contains BRIRs measured in a mid-size lecture room at Technische Universität Berlin using a KEMAR dummy head. The room is approximately \(9.3 \times 9\) m, with a reported reverberation time of about \(T_{60} \approx 0.7\) s~\cite{gaultier2016vast}. The recordings were obtained for six source positions at approximate source-to-receiver distances of 3.97, 5.49, 2.93, 1.50, 1.50, and 1.50 m, while the dummy head was rotated horizontally from \(-90^\circ\) to \(90^\circ\) in \(1^\circ\) steps. These BRIRs therefore include both binaural spatial cues and room reverberation, making the dataset suitable for binaural simulation in realistic medium reverberant environments.
+
+\textbf{TU-Berlin Spirit}
+
+Similar to the BRIR datasets described above, TU-Berlin Spirit dataset~\cite{spirit} contains BRIRs measured in the small meeting room Spirit at Technische Universität Berlin using a KEMAR dummy head. The recordings were obtained for three source positions at source-to-receiver distance of 2.0 m, and the dummy head was rotated horizontally from \(-90^\circ\) to \(90^\circ\) in \(1^\circ\) steps. Spirit is described in prior work as a small rectangular room of approximately \(4.3 \times 5\) m with reverberation time of about \(T_{60} \approx 0.5\) s~\cite{gaultier2016vast}. This BRIR dataset is suitable for binaural simulation in realistic small-room low reverberant environments.
+
+\textbf{CIPIC}
+
+The CIPIC HRTF database~\cite{cipic} is a public-domain HRIR dataset measured at the University of California, Davis. It contains HRIRs for 45 subjects over 1250 spatial directions, together with anthropometric measurements. Since it mainly represents head-related spatial filtering under near free-field conditions, it is widely used for generating binaural signal for source localization and tracking.
+% \textbf{Surrey HRTF}
+
+% Apart from the BRIR dataset listed as above, this thesis also applied the BRIRs from the Surrey Universit~\cite{hrtf} in creating binaural received data for target speaker extraction. The dataset provides horizontal-plane measurements over an azimuth range from \(-90^\circ\) to \(90^\circ\) with a spatial resolution of \(5^\circ\). It is suitable for generating binaural signals from monaural source recordings by introducing binaural spatial cues, such as interaural time and level differences and pinna-related spectral coloration, under near free-field conditions.
+
+\textbf{Surrey BRIR}
+
+In addition to the BRIR datasets described above, this thesis uses the BRIR dataset~\cite{hrtf} from Surrey University to generate binaural mixtures for target speaker extraction. The dataset contains a pseudo anechoic condition and four real rooms with different reverberation characteristics, with overall \(RT_{60}\) values ranging from 0.32\,s to 0.89\,s. Measured using a head and torso simulator (HATS) system over \(-90^\circ\) to \(90^\circ\) at \(5^\circ\) intervals, these BRIRs capture both binaural spatial cues and room propagation effects, including reflections and reverberation. This makes them suitable for constructing realistic binaural received signals from monaural source recordings.
+
+\subsection{Spatialized Audio Datasets} \label{lit:database_spatialized}
+
+\textbf{Spatial LibriSpeech}
+
+This thesis uses Spatial LibriSpeech~\cite{spatial_librispeech} for the acoustic context modelling experiments. Spatial LibriSpeech is a large-scale synthetic spatial audio dataset constructed by augmenting LibriSpeech utterances with simulated acoustic environments. It provides first-order ambisonics (FOA) recordings together with detailed spatial and acoustic annotations, including source location (azimuth and elevation), speaking direction, room volume, surface area, floor area, voice directivity identifier, and narrow-band acoustic parameters such as \(C_{50}\), DRR, Early Decay Time (EDT), \(T_{20}\), and \(T_{30}\)~\cite{iso3382_1_2009}. The dataset also preserves the original LibriSpeech metadata, including speaker, book, and chapter identifiers, as well as the reference transcriptions.
+
+The dataset was generated under more than 200,000 simulated acoustic conditions across 8,952 synthetic rooms, each associated with 20 physical configurations. Its scale and rich annotations make it particularly suitable for training and evaluating models for spatial audio tasks, including localisation, distance estimation, and acoustic parameter prediction.
+% \textbf{LOCATA}
+% BRIR dataset
+% spatial librispeech
+\subsection{Evaluation Approaches} \label{lit:eval_metrics}
+This thesis considers multiple machine hearing tasks, including audio classification, target speaker extraction, binaural sound source localisation and tracking, and acoustic context estimation. As these tasks produce different types of outputs, their evaluation must be task-specific. The following are the evaluation metrics listed sorting by the categories of the tasks involved in this thesis.
+
+\textbf{Audio Classification}
+% add the top 1 accuracy metrics
+For audio classification tasks, such as acoustic scene classification, music genre classification, speech emotion recognition, and speaker identification, average classification accuracy is used as the primary evaluation metric, following~\cite{LEAF,AdaFE_Qiquan}. In addition to classification performance, visualisations of front-end behaviour, such as filterbank centre frequencies, bandwidths, and learned representations, are analysed to improve interpretability and to examine the effect of front-end design, as discussed in Chapters~\ref{c:tc1}, \ref{c:tc2}, and \ref{c:tc4}.
+
+\textbf{Target Speaker Extraction}
+
+For target speaker extraction, the output is an estimated waveform of the attended speaker rather than a discrete class label. Accordingly, evaluation should reflect both reconstruction fidelity and perceptual speech quality, following representative studies~\cite{fasnet,tse_overview}. Signal level performance is commonly assessed using signal-to-distortion ratio (SDR) and scale-invariant signal-to-distortion ratio (SI-SDR). In the BSS Eval framework, SDR measures the ratio between the energy of the target component and the residual distortion in the estimated signal~\cite{vincent2006performance}:
+\begin{equation}
+\mathrm{SDR} = 10 \log_{10} \frac{\|\mathbf{s}_{\mathrm{target}}\|^2}{\|\mathbf{e}_{\mathrm{res}}\|^2},
+\label{eq:sdr}
+\end{equation}
+where $\mathbf{s}_{\mathrm{target}}$ denotes the target component of the estimated signal, and $\mathbf{e}_{\mathrm{res}}$ denotes the residual distortion component, which may include interference, noise, artifacts, and other estimation errors.
+
+By contrast, SI-SDR removes the effect of arbitrary global gain mismatch by first projecting the estimated signal $\hat{\mathbf{s}}$ onto the reference signal $\mathbf{s}$~\cite{leroux2019sdr}:
+\begin{equation}
+\alpha = \frac{\hat{\mathbf{s}}^{\top}\mathbf{s}}{\|\mathbf{s}\|^2},
+\qquad
+\mathbf{s}_{\mathrm{target}} = \alpha \mathbf{s},
+\qquad
+\mathbf{e}_{\mathrm{noise}} = \hat{\mathbf{s}} - \mathbf{s}_{\mathrm{target}},
+\label{eq:sisdr_proj}
+\end{equation}
+\begin{equation}
+\mathrm{SI\mbox{-}SDR} = 10 \log_{10} \frac{\|\mathbf{s}_{\mathrm{target}}\|^2}{\|\mathbf{e}_{\mathrm{noise}}\|^2}.
+\label{eq:sisdr}
+\end{equation}
+Compared with SDR, SI-SDR is invariant to global rescaling and is therefore often preferred for speech separation and extraction tasks~\cite{leroux2019sdr}. For both SDR and SI-SDR, higher values indicate better reconstruction quality.
+
+In addition to these signal-level objective measures, perceptual and intelligibility-related metrics are also commonly used. Perceptual Evaluation of Speech Quality (PESQ) predicts perceived speech quality~\cite{itu_p862}, while Short-Time Objective Intelligibility (STOI) is designed to predict speech intelligibility, particularly for noisy and time-frequency weighted speech~\cite{taal2011stoi}. In general, higher PESQ and STOI values indicate better perceptual quality and intelligibility, respectively. STOI typically ranges from 0 to 1, while PESQ is commonly reported on a scale of approximately \(-0.5\) to 4.5. This multi-metric evaluation strategy is consistent with the target speaker extraction study reported in Chapter~\ref{c:tc3}.
+
+% These metrics are useful because a target speaker extraction system should not only suppress interference, but also preserve the quality and intelligibility of the extracted target speech. 
+
+\textbf{Binaural Localisation and Tracking}
+
+For binaural spatial hearing tasks, evaluation should reflect both detection reliability and spatial accuracy. In this thesis, the localisation and distance-estimation experiments in Chapter~\ref{c:tc4} are evaluated using sound sector detection accuracy, azimuth mean absolute error (MAE), and distance classification accuracy, following~\cite{DeepEar}. Here, sound sector detection accuracy indicates whether an active source is correctly detected in each predefined azimuth sector, azimuth MAE measures the directional estimation error in degrees, and distance classification accuracy measures the correctness of the predicted distance class. Higher detection and distance accuracy, and lower azimuth MAE, indicate better performance.
+
+For moving speaker tracking, framewise angular error alone is insufficient, since the model must also maintain stable localisation over time. Accordingly, the tracking evaluation in Chapter~\ref{c:tc5} additionally considers miss detection rate (MDR) and false alarm rate (FAR), which quantify missed and spurious detections, respectively, as used in~\cite{ipdnet}. Lower MDR and FAR indicate better tracking performance. Trajectory plots and framewise azimuth and elevation curves can also be used to illustrate temporal consistency and tracking stability.
+
+\textbf{Acoustic Context Estimation}
+
+Acoustic context estimation is primarily a regression problem. In Chapter~\ref{c:tc6}, the thesis estimates reverberation related parameters, including DRR, \(T_{30}\), and \(C_{50}\), together with room volume and source orientation. Accordingly, mean absolute error (MAE) and Pearson correlation coefficient (PCC) are adopted as the main evaluation metrics, following prior work~\cite{berp,blstm_mask,crnn_1,phase_info}. Lower MAE and higher PCC indicate better estimation performance.
+
+In addition, this thesis uses the proportion of variance (PoV) metric to assess how well the model captures the variability of the target data~\cite{pov_book}. PoV is defined as
+\begin{equation}
+\text{PoV} = \left( 1 - \frac{\text{SS}_{\text{residual}}}{\text{SS}_{\text{total}}} \right) \times 100\% ,
+\label{pov}
+\end{equation}
+where
+\begin{equation}
+\text{SS}_{\text{residual}} = \sum_{i=1}^{n} \left( y_i - \hat{y}_i \right)^2,
+\qquad
+\text{SS}_{\text{total}} = \sum_{i=1}^{n} \left( y_i - \bar{y} \right)^2.
+\end{equation}
+Here, \(y_i\) denotes the ground-truth value, \(\hat{y}_i\) the prediction, and \(\bar{y}\) the mean of the ground truth. PoV measures how much of the target variability is explained by the model relative to a mean predictor, with higher positive values indicating better estimation performance. It therefore complements MAE by reflecting whether the model captures the variance structure of the acoustic parameters. For room volume estimation, this thesis also reports \(\log_{10}\) MAE and MeanMulti (MM), following prior studies on room volume estimation~\cite{phase_info,room_volume_2,room_volume_attention,wang2024attention}.
+% Taken together, the evaluation approaches used throughout this thesis are designed to assess not only task-specific performance, but also robustness, representational effectiveness, and the practical value of biologically inspired adaptive front-end design across diverse machine-hearing scenarios. This task-dependent but coherent evaluation framework is important because it allows the thesis to remain broad in application while still appearing methodologically unified.
+\section{Challenges} \label{lit:challenges}
+The preceding review has shown that machine hearing has advanced substantially through improved front-end representations, large scale learning, and powerful neural models. Nevertheless, several important limitations remain, which motivate the three main technical threads of this thesis. First, although monaural front-end design has progressed from fixed to learnable representations, most existing approaches still do not explicitly incorporate adaptive mechanisms inspired by the human auditory system. Second, adaptive processing should not be limited to monaural spectral analysis alone, but should also be extended to binaural and multi-channel spatial hearing tasks, where interchannel coupling is central to robust spatial perception. Third, acoustic environment modelling still lacks a unified representation that can jointly capture frequency varying reverberation-related parameters and broader acoustic context from spatial audio. These challenges are discussed in more detail in the following subsections.
+
+\subsection{Biologically Inspired Adaptive Monaural Front-ends} \label{lit:challenges_1}
+As reviewed in Section~\ref{lit:single-channel}, current learnable front-end paradigms can produce task-optimised representations and achieve strong performance across a range of downstream tasks when trained on sufficiently large datasets. However, unlike the human cochlea discussed in Section~\ref{lit:cochlea}, most existing front-ends remain essentially static after training and do not support adaptive tuning in response to the input during inference, which limits their resemblance to biological auditory processing. As summarised in Table~\ref{tab:frontend_compare}, learnable and pre-trained front-ends overcome some of the limitations of fixed handcrafted features, particularly in task flexibility, but often at the cost of reduced interpretability and limited robustness under changing acoustic conditions. Although pre-trained models can provide more general audio representations, they are typically parameter heavy and still degrade when the test environment differs substantially from the training conditions.
+
+A key consequence of this static parameterisation after training is limited adaptability to changing acoustic conditions. As a result, the learned representation may not adjust effectively to variations in input level, noise conditions, or acoustic environment that are underrepresented in the training data. This contrasts with biological hearing, where cochlear processing is dynamically regulated according to the listening condition.
+% 1. the table that summarized different front-end
+\begin{table}[!t]
+\centering
+\caption{Comparison of different front-end paradigms.}
+\label{tab:frontend_compare}
+\small
+\renewcommand{\arraystretch}{1.4}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{>{\centering\arraybackslash}p{3.8cm}cccc}
+\toprule
+\textbf{Front-end} 
+& \makecell{\textbf{Interpretability}} 
+& \makecell{\textbf{Task-Optimised}} 
+& \makecell{\textbf{Lightweight}} 
+& \makecell{\textbf{Robustness}} \\
+\midrule
+\makecell[c]{Fixed Front-end\\ {\scriptsize (Section~\ref{lit:fixed_frontend})}}
+& \high & \low & \high & \low \\
+
+\makecell[c]{Learnable Front-end\\ {\scriptsize (Section~\ref{lit:learnable_frontend})}}
+& \low & \high & \medium & \low \\
+
+\makecell[c]{Pre-trained Front-end\\ {\scriptsize (Section~\ref{lit:pre-trained_frontend})}}
+& \low & \high & \low & \medium \\
+
+\makecell[c]{Adaptive / feedback-controlled\\Front-end\\ {\scriptsize (emerging literature)}}
+& \medium & \high & \medium & \moderate \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Motivated by this gap, recent studies have begun to explore biologically inspired adaptive front-ends. For example, adaptive front-end designs have been proposed for replay attack detection in speaker verification~\cite{buddhi_AdaFE} and later extended to broader audio classification tasks~\cite{AdaFE_Qiquan}. In these approaches, the front-end is treated not as a fixed transform, but as a controllable representation whose parameters can still be adjusted after training in response to the input. These early results are encouraging, but the evidence base is still limited in task breadth, comparative analysis, and interpretability, so the broader challenge of developing lightweight, well-motivated, and robust adaptive monaural front-ends remains open.
+
+To address this challenge, this thesis focuses on the design of lightweight and effective adaptive monaural front-ends. In particular, it investigates how existing front-end structures can be reformulated into adaptive and biologically inspired representations, as developed in Chapters~\ref{c:tc1} and~\ref{c:tc2}.
+
+\subsection{Extending the Adaptive Paradigm to Binaural Hearing}
+The second main challenge is how to extend the adaptive paradigm discussed in the previous section from monaural front-end design to binaural machine hearing tasks. As reviewed in Section~\ref{lit:binaural}, human binaural perception is not purely static, but involves adaptive processing that dynamically emphasises behaviourally relevant sound sources while suppressing competing interference. Significantly, this adaptive behaviour is not limited to monaural cochlear analysis, but also affects how information from the two ears is integrated and weighted~\cite{cocktail2,culling2004role,Andeol2011AuditoryEfferents}.
+
+By contrast, most existing binaural machine hearing front-ends remain largely static. Although current approaches make use of binaural cues such as ITD, ILD, IPD, and cross-correlation, as summarised in Section~\ref{lit:binaural}, these representations are typically extracted through fixed binaural coupling pipelines and are not adaptively regulated according to the acoustic scene, source dynamics, or listening objective. As a result, they may not fully capture the dynamic weighting and integration of binaural information that support robust spatial perception in human hearing.
+
+This reveals an important research gap in the development of adaptive binaural front-ends that can dynamically regulate binaural feature extraction and integration for robust spatial machine hearing tasks. Addressing this gap is important not only for better modelling of biological binaural hearing, but also for improving performance in tasks such as target speaker extraction, localisation, distance estimation, and moving speaker tracking. This challenge motivates the work developed in Chapters~\ref{c:tc3}, \ref{c:tc4}, and \ref{c:tc5}.
+
+% \subsection{Extending the Adaptive Paradigm to Binaural Hearing}
+% The second main challenge concerns the modelling of binaural hearing. As illustrated in Section~\ref{lit:binaural}, human binaural perception is not purely static, but also involves adaptive mechanisms. Significantly, this adaptive behaviour is not limited to monaural cochlear analysis alone. It also affects how information from the two ears is integrated and weighted, allowing the auditory system to dynamically emphasise behaviourally relevant sound sources while suppressing competing interference.
+
+% By contrast, most existing binaural machine hearing front-ends remain largely static. Although current approaches make use of binaural cues such as ITD, ILD, IPD, and cross-correlation, as summarised in Section~\ref{lit:binaural}, these representations are typically extracted through fixed processing binaural coupling pipelines and are not adaptively regulated the front-end and coupling part according to the acoustic scene, source dynamics, or listening objective. As a result, they may not fully capture the dynamic weighting and integration of binaural information that support robust perception in human hearing.
+
+% In biological binaural hearing, auditory processing is not only based on the availability of interaural cues, but also on how information from the two ears is dynamically weighted according to the target source and the surrounding scene. In particular, the auditory system can place greater emphasis on the ear receiving more reliable target-related information, which helps improve spatial perception and selective listening in the presence of competing sources. This suggests an important research gap in the development of adaptive binaural front-ends that can dynamically regulate binaural feature extraction and integration for robust spatial machine-hearing tasks.
+
+% Addressing this gap is important not only for better modelling of biological binaural hearing, but also for improving performance in binaural machine-hearing tasks such as target speaker extraction, localisation, distance estimation, and moving-speaker tracking. This challenge motivates the work developed in Chapters~\ref{c:tc3}, \ref{c:tc4}, and \ref{c:tc5}.
+
+% \subsection{Extend the Adaptive paradigm in Binaural Hearing}
+% Similarly, the second main challenge is the modelling of binaural hearing, as illustrated in section~\ref{lit:binaural}, the human binaural hearing still has the adaptive mechanism similar to cochlea processing, but the binaural adaptive applied not only on the spectral analysis part in cochlea but also has the adaptive function in binaural coupling to dynamically adjust the binaural coupling and based on target sound source location to focus on the source you want to listen to and mask the interference sources.
+
+% A second challenge concerns the extension of adaptive front-end design from monaural processing to binaural hearing. Existing multichannel systems already exploit spatial cues effectively for tasks such as localisation, speech separation, and target speaker extraction. However, most of these systems remain dominated by feedforward architectures and fixed inference-time front-ends. Even when they use binaural features inspired by human hearing, the underlying cue extraction is usually static once training has ended.
+
+% This creates a gap between biological motivation and computational implementation. Human binaural hearing combines bottom-up extraction of interaural cues with adaptive peripheral regulation and, in selective-hearing scenarios, top-down behavioural relevance. By contrast, most machine-hearing systems treat cue extraction, localisation, and target selection as static mappings rather than dynamically regulated processes. A further challenge is therefore to determine how adaptive auditory principles can be extended into binaural front-ends for target extraction, localisation, distance estimation, and moving-speaker tracking. This challenge directly motivates Chapters 5-7, where the thesis moves from binaural selective attention modelling to adaptive binaural localisation and then to closed-loop moving-speaker tracking.
+
+\subsection{Unified and Frequency Varying Acoustic Context Modelling}
+According to the discussion in Section~\ref{lit:acoustic_context}, spatial information is essential for acoustic context estimation, since many relevant cues are embedded not only in spectral energy but also in the spatial organisation of the recorded sound field. However, much of the existing literature still focuses on estimation from single-channel recordings, where such spatial structure is absent or only indirectly reflected in the signal.
+
+A further limitation is that several important acoustic parameters, such as DRR, \(T_{60}\), and clarity, are inherently frequency dependent~\cite{kuttruff2016room,ISO3382_2}. In practice, however, many existing methods estimate them only as global values, thereby neglecting their variation across frequency bands. At the same time, many approaches remain parameter specific, with separate models or feature designs for different estimation targets, rather than providing a unified representation and framework for broader acoustic context modelling.
+
+Although recent studies have begun to address parts of this problem, including frequency varying acoustic parameter estimation~\cite{auditory_inspired_acoustic,cnn_encoder} and unified acoustic parameter prediction from single-channel audio~\cite{crnn_1,joint_est_1}, an important gap remains. Existing methods still do not make effective use of the richer spatial information available in spatial audio recordings, nor do they provide a universal representation and unified deep neural network framework for robust estimation of frequency varying reverberation related parameters together with other acoustic context attributes. Addressing this gap forms the focus of Chapter~\ref{c:tc6}.
+
+% Single-channel methods can recover useful reverberation-related information, but they do not explicitly preserve the spatial structure needed for richer source-environment reasoning. Spatial-audio methods provide stronger directional evidence, yet current representations are still often tailored to one task or one recording format at a time. An important research gap is therefore the development of spatial representations that can jointly summarise temporal, spectral, and directional information in a unified manner, while supporting frequency-varying acoustic-context estimation. This challenge motivates Chapter 8, which treats acoustic context not as a collection of unrelated labels but as a coherent environmental representation derived from spatial audio.
+
+% In addition, many do not explicitly address frequency-varying acoustic context, even though room-acoustic behaviour is inherently band dependent.
+
+% These observations directly motivate the direction taken in this thesis. Rather than treating DRR, reverberation time, clarity, room properties, and source orientation as isolated estimation problems, Chapter~\ref{c:tc6} moves toward a unified spectro-spatial representation that jointly captures spectral content and spatial structure from first-order ambisonic recordings. This enables acoustic context to be modelled as a coherent representation of the environment, rather than as a collection of unrelated scalar prediction tasks.
+
+\section{Summary}
+This chapter has reviewed the human auditory principles, front-end paradigms, and machine-hearing tasks that underpin this thesis. It covered monaural front-ends for single-channel classification, binaural and multi-channel methods for localisation, tracking, and target speaker extraction, and spatial representations for acoustic context estimation. A common theme across these areas is that, despite the strong performance of fixed, learnable, and pre-trained front-ends, most still rely on fixed inference time processing and therefore remain limited as models of biological auditory adaptation.
+
+This chapter also highlights three main gaps through the review. First, monaural front-ends remain largely static after training and do not explicitly support input-dependent adaptation to changing acoustic conditions. Second, binaural and multi-channel spatial-hearing systems still depend heavily on fixed cue extraction and binaural coupling, which limits robustness under reverberation, interference, and motion. Third, acoustic environment modelling still lacks a unified spatial representation that can jointly encode inter-channel structure and frequency-varying acoustic attributes for learning. These gaps motivate the adaptive monaural, binaural, and spatial representation frameworks developed in Chapters \ref{c:tc1}--\ref{c:tc6}.
+
+% The review has shown that machine hearing has advanced substantially through fixed, learnable, and pre-trained front-end paradigms, yet three limitations remain prominent: the absence of adaptive inference-time regulation in monaural systems, the limited extension of biologically grounded adaptation to binaural and selective-hearing tasks, and the lack of unified spatial representations for frequency varying acoustic context modelling. These limitations motivate the adaptive monaural, binaural, and spatial-representation frameworks developed in Chapters \ref{c:tc1}–\ref{c:tc6}.

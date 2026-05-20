@@ -1,0 +1,130 @@
+%
+\documentclass[hdr, twoside, final]{unswthesis}
+% Figures and tables
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{pdflscape}
+\usepackage{multirow}
+\usepackage{nomencl}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\makenomenclature
+\renewcommand{\nomname}{Abbreviations}
+\usepackage{makecell}
+\usepackage[table]{xcolor}
+\definecolor{tablegray}{gray}{0.93}
+\usepackage{hyperref} 
+\newcommand{\low}{\cellcolor{red!15}\textbf{Low}}
+\newcommand{\medium}{\cellcolor{yellow!20}\textbf{Medium}}
+\newcommand{\high}{\cellcolor{green!20}\textbf{High}}
+\newcommand{\moderate}{\cellcolor{orange!20}\textbf{Moderate}}
+% Math
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\newcommand{\eqred}[1]{\begingroup\color{red}#1\endgroup}
+
+% Appendix
+\usepackage[title]{appendix}
+
+% Text and footnotes
+\usepackage{textcomp}
+\usepackage{manyfoot}
+
+% Algorithms and code
+% \usepackage{algorithm}
+% \usepackage{algorithmicx}
+% \usepackage{algpseudocode}
+% \usepackage{listings}
+
+% Lists
+\usepackage{enumitem}
+
+\setlength{\headheight}{26pt}
+\makeatletter
+\fancypagestyle{noHeading}{
+        \fancyhead{}
+        \renewcommand{\headrulewidth}{0pt}
+}
+\raggedbottom
+
+\input{mythesisDetails} % Thesis details e.g. Title
+
+\newcommand*\mean[1]{\overline{#1}}
+\newcommand*{\Perm}[2]{{}^{#1}\!P_{#2}}
+
+\DeclareGraphicsExtensions{.pdf,.jpeg,.png}
+\graphicspath{%
+  {Images/}{images/}{Figures/}{figures/}%
+  {2-intro/}{3-literature/}%
+  {4-techchapter/}{5-techchapter/}{6-techchapter/}%
+  {7-techchapter/}{8-techchapter/}{9-techchapter/}%
+  {10-appendices/}{11-conclusion/}%
+}
+
+
+\newcommand\blankpage{
+        \null
+        \thispagestyle{empty}
+        \addtocounter{page}{-1}
+        \newpage
+}
+
+\begin{document}
+    
+    \renewcommand{\bibname}{References}
+    %% pages in the ``frontmatter'' section have roman numeral page number
+    \frontmatter  
+    \maketitle
+    %the forms from GRIS printed as pdf
+    %\includepdf[pages=1]{1-pre/GRIS.pdf}
+    %\includepdf[pages=1]{1-pre/GRIS2.pdf}
+    % \afterpage{\blankpage}
+    \include{1-pre/abstract}
+    \include{1-pre/ack}
+    \include{1-pre/publications}
+    
+    %\setcounter{tocdepth}{4}
+    \tableofcontents
+    %\addcontentsline{toc}{chapter}{\listfigurename}
+    \listoffigures  % if required
+    %\addcontentsline{toc}{chapter}{\listtablename}
+    \listoftables  % if required
+    \include{1-pre/abbreviations} % if required
+    
+    %% pages in the ``mainmatter'' section have arabic page numbers and chapters are numbered
+    \mainmatter
+    \pagestyle{fancy}
+        \fancyhf{}
+        \fancyhead[LE]{\leftmark}
+        \fancyhead[RO]{\rightmark}
+        \fancyfoot[C]{\thepage}
+        \renewcommand{\headrulewidth}{1pt}
+        \setcounter{secnumdepth}{3}
+    %chapters
+    \include{2-intro/main}
+    \include{3-literature/main}
+    \include{4-techchapter/main}
+    \include{5-techchapter/main}
+    \include{6-techchapter/main}
+    \include{7-techchapter/main}
+    \include{8-techchapter/main}
+    \include{9-techchapter/main}
+    \include{11-conclusion/main}
+   
+    \clearpage
+   
+    %appendices
+    \appendix
+    \include{10-appendices/appendix1}
+    \clearpage
+    
+    \backmatter
+    
+    \pagestyle{noHeading}
+    \bibliographystyle{IEEEtran}
+    \bibliography{references}
+
+\end{document}

@@ -1,0 +1,200 @@
+\chapter[Modelling Binaural Selective Hearing through Target Speaker Extraction]{Modelling Binaural Selective Hearing through Target Speaker Extraction} \label{c:tc3} 
+
+\section{Introduction}
+Chapters~\ref{c:tc1} and~\ref{c:tc2} establish the monaural adaptive front-end framework of this thesis by showing that robustness can be improved through adaptive subband-wise dynamic range compression control, thereby addressing \textbf{Research Question 1}. The next step is to investigate \textbf{Research Question 2} proposed in Section~\ref{ch1:thesis_objective}, namely how biologically inspired front-end adaptation can be extended from monaural to binaural hearing.
+
+As reviewed in Section~\ref{lit:binaural}, humans have the ability to attend to a target speaker in the presence of competing speakers and background noise~\cite{cocktail}. This selective hearing ability depends on both binaural spatial processing and top-down attention~\cite{cocktail2}. As illustrated in Figure~\ref{fig:sub1}, binaural hearing provides spatial cues that help distinguish and focus on a desired sound source, while Figure~\ref{fig:sub2} shows how prior knowledge of the target speaker guides attention toward the target voice and away from interfering sources~\cite{auditory_att}. 
+
+As illustrated in Section~\ref{lit:multi-channel}, for the selective hearing modelling, early work mainly considered monaural speech separation~\cite{monaural_separation,complex_ratio_masking,deepmmse,tfaj}, while later studies extended the problem to multi-channel and microphone-array settings~\cite{wu2020end,9747261,zhang2021multi}. However, many array-based formulations are not designed to reflect the two ear configuration of human hearing and therefore do not explicitly model binaural effects such as head shadowing and pinna filtering. This motivates a binaural formulation that is more consistent with human spatial listening.
+\begin{figure}[!t]
+\centering
+    \begin{subfigure}[b]{0.9\columnwidth}
+        \centering
+        \includegraphics[width=0.75\textwidth]{Images/binaural_selective_att_a.png}
+        \caption{The significance of binaural hearing in separating the target source}
+        \label{fig:sub1}
+    \end{subfigure}
+    \hfill % Adds some separation between the subfigures
+    \begin{subfigure}[b]{0.9\columnwidth}
+        \centering
+        \includegraphics[width=0.75\textwidth]{Images/binaural_selective_att_b.png}
+        \caption{The selective hearing through attention and the prior knowledge of the target source}
+        \label{fig:sub2}
+    \end{subfigure}
+    \caption{An illustration of binaural selective attention}
+    \label{fig:binaural_selective_att}
+\end{figure}
+
+Recent work reviewed in Section~\ref{lit:tse} specialised selective hearing into the TSE task~\cite{tse_overview}, where prior information about the desired speaker is provided through an enrollment utterance similar to Figure~\ref{fig:binaural_selective_att}. Representative systems such as SpeakerBeam~\cite{speakerbeam1}, SpEx~\cite{spex}, and VoiceFilter~\cite{voicefilter} encode the enrollment speech into a speaker embedding and use it to guide extraction of the target speech from the mixture~\cite{add_spk_embedding,speaker_representation}. From a biologically inspired perspective, the target-speaker embedding can be viewed as a computational analogue of top-down attention, while binaural cues such as ITD, ILD, and interaural correlation (IC) provide bottom-up spatial information for separating competing sources~\cite{hawley1999speech,itd}. This makes binaural TSE a suitable engineering formulation of selective hearing in cocktail-party conditions.
+
+To exploit inter-channel structure in this setting, this chapter adopts a time-domain neural beamforming framework based on filter-and-sum processing, which is effective at preserving both temporal and spatial information during separation~\cite{learnable_beamforming,wang2021sequential,tac_fasnet}. Specifically, we build on FaSNet~\cite{fasnet} and simulate binaural mixtures using HRTFs. We further incorporate target speaker embeddings to condition the separator and investigate two binaural interaction strategies: cosine similarity (CSim) in the time domain and inter-channel attention correlation (IAC) in the learned spectral domain. These lead to two binaural target speaker extraction models, denoted as Bi-CSim-TSE and Bi-IAC-TSE. This chapter therefore establishes a binaural selective hearing formulation that serves as a conceptual bridge between the monaural adaptive modelling developed in Chapters~\ref{c:tc1} and~\ref{c:tc2} and the adaptive binaural front-end models presented in Chapters~\ref{c:tc4} and~\ref{c:tc5}.
+
+\section{System Overview}
+\subsection{Problem Formulation}
+\subsubsection{Binaural Received Signal Model}
+Given \(C\) sources in space, denoted as \(\textbf{s}_i\), where \(i \in \{1,2,\ldots,C\}\), the binaural received signals at the left and right ears can be expressed in a unified manner as:
+\begin{equation}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+\textbf{x}_{\{L,R\}} = \sum_{i=1}^{C} \textbf{s}_i * a^{\{L,R\}}_{i} + \mathcal{N}_{\{L,R\}}
+\end{equation}
+where \(\textbf{s}_i = [s_i[0], s_i[1], \ldots, s_i[T-1]]\) represents the signal from the \(i\)-th source with a length of $T$, and \(\mathcal{N}_L\) and \(\mathcal{N}_R\) denote the diffuse noise at the left and right ears, respectively. The signals are convolved with the HRTFs corresponding to the direction of the source. Assuming the sources are at the same elevation, the direction corresponds to the azimuth on a 2D plane. The HRTF for a given direction \(\theta\) can be defined as:
+\begin{equation}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+A_{\theta} = \{a_{\theta}^{L}, a_{\theta}^{R}\}
+\end{equation}
+where \(\theta \in \{-90^\circ, -90^\circ + \Delta\theta, \ldots, 90^\circ - \Delta\theta, 90^\circ\}\), \(\Delta\theta\) represents the resolution of discretization in degrees. Here, \(a_{\theta}^{L}\) and \(a_{\theta}^{R}\) represent impulse responses of length \(L\).
+% \vspace{-0.2cm}
+\subsubsection{Aims}
+The objective of the binaural selective attention model is to construct a system capable of processing the received signals at both ears, along with a priori knowledge of the target source characteristics \( c_{\text{target}} \), to estimate the system \( \mathcal{H} \) with binaural parameters \( \theta_{\text{binaural}} \). This estimation can be formalised as:
+\begin{equation}
+\textstyle
+\hat{\textbf{x}}_{\text{target}} = \mathcal{H}(\textbf{x}_L, \textbf{x}_R, c_{\text{target}}; \theta_{\text{binaural}})
+\end{equation}
+\subsection{Feature Extraction}
+\subsubsection{Spectral Feature}
+In this study, we focus on the time domain TSE approach, exploiting a one-dimensional (1D) convolutional layer designed to approximate the linear transformation characteristic of the input speech signal as illustrated in Figure~\ref{sys_overview}.
+
+Given that we have a frame of signal with length $m$, $\mathbf{x}_{k,i}[n]$, where $n\in\{1,2,..,m\}$, and $i\in\{{1,...,N}$\}, $N$ is the total frame numbers. The spectral feature can be expressed as
+\begin{equation}
+ C_{k,i} = \text{Conv1D}\;(\mathbf{x}_{k,i}), \quad k = 1,2
+\end{equation}
+Here we choose the left ear as the reference channel, corresponding to the case $k=1$, and $k=2$ representing the right ear.
+\subsubsection{Binaural Interaction}
+For the reference ear, indicated by $k=1$, we compute the CSim by comparing the central frame $\mathbf{x}_{1,i}$ with its subsequent segment $\mathbf{d}_{1,i}$. This comparison starts at the initial index of the segment. The process involves a stepwise progression, where the segment is shifted one sample at a time until the end of the segment is reached. This iterative process can be expressed as
+\begin{equation}
+\text{CSim}_{k,i}[j] = \frac{\mathbf{x}_{1,i} \cdot (\mathbf{d}_{k,i}[(j-1)N+1:jN])^T}{||\mathbf{x}_{1,i}|| \cdot ||\mathbf{d}_{k,i}[(j-1)N+1:jN]||}
+\end{equation}
+where $k=1,2$ represents the left and right ears respectively, and $j = 1, \ldots, K-N+1$ to account for each possible alignment within the segment relative to the central frame.
+
+The reference ear's CSim measures self-similarity between a frame and its context. Such self-similarity is crucial for distinguishing voiced speech from silence. Voiced speech has distinct, repetitive waveforms easily detected by CSim, while silence shows low similarity, indicating minimal informational content to the separator. As for the right ear, the CSim feature gives binaural similarity between the selected left frame $\mathbf{x}_{1,k}$ and the corresponding right segment $\mathbf{d}_{2,i}$. We named the model
+with this CSim binaural feature as the Bi-CSim-TSE model. It is worth noting that our CSim feature differs from FaSNet's normalised cross-correlation (NCC)~\cite{fasnet} by parallel calculating the CSim of left and right channels, instead of first getting the pre-separation output of the reference ear. 
+
+The second interaction approach is adopted from~\cite{iac} named inter-channel attention correlation (IAC). Different from CSim, which derives directly from the time domain binaural signal, IAC uses the learnable spectral feature and interacts with the matrix multiplication followed by a softmax layer, which can be given by 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{6-techchapter/Images/binaural_tse_system.png}
+\caption{An Overview of the proposed binaural target speaker extraction model}
+\label{sys_overview}
+\end{figure*}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{6-techchapter/Images/binaural_separator.png}
+\caption{The detailed structure of the left and right separator.}
+\label{binaural_spearator}
+\end{figure*}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.7\columnwidth]{6-techchapter/Images/speaker_extractor.pdf} 
+\caption{The structure of the speaker extractor to get the target speaker embedding}
+\label{spk_extractor}
+
+\end{figure}
+\begin{equation}
+% \textstyle
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+\text{IAC}_{i}[j] = \text{Softmax}(C_{1,i}C_{2,i}^{T})
+\end{equation}
+In this approach, both left and right binaural features are identical. Unlike CSim's direct time-domain analysis, the IAC uses learned spectral features from the encoder. It employs matrix multiplication followed by a softmax layer, highlighting relevant features for identifying the target speaker's spatial location while diminishing less relevant signals. We named the model with this binaural interaction way as the Bi-IAC-TSE model.
+\subsection{Speech Separator}
+As shown in Figure~\ref{sys_overview} and~\ref{binaural_spearator}, the separator takes as input a combination of spectral and binaural features for each auditory channel, as described previously. These features are first fused by a bottleneck MLP before being passed to the main separation network. The left and right separators each consist of three sequential Dual-Path Recurrent Neural Network (DPRNN) blocks~\cite{dprnn}, which are used to perform speech separation for the left and right audio channels, respectively. DPRNN is particularly effective at modelling the temporal dynamics required for speech separation. Within each DPRNN block, bidirectional long short-term memory (BLSTM) networks are used as the core recurrent units. In addition, the Transform-Average-Concatenate (TAC) strategy~\cite{tac_fasnet} is applied between the first DPRNN block of the left and right separators to facilitate information exchange across channels. The final outputs of the separators are estimated impulse responses, denoted by $\hat{\boldsymbol{h}}_{L}^{\mathrm{target}}$ and $\hat{\boldsymbol{h}}_{R}^{\mathrm{target}}$, which are used as beamforming filters.
+\subsection{Selective Attention with Speaker Embedding}
+The speaker encoder's network structure, illustrated in Figure~\ref{spk_extractor}, effectively generates speaker embeddings for voice classification and has been utilised in various TSE models~\cite{spex,spex+,wang2021neural}. It converts speaker enrollment utterance into an embedding that captures the speaker's unique voice traits.
+
+To integrate the speaker embedding within our model, we standardise the dimensions of various inputs to the selective attention block, specifically, the speaker embedding, the first block outputs from DPRNN, and the outputs from the TAC module for both separators. 
+
+The model employs a selective attention mechanism, treating the speech embedding $Y_{i}$ as the key, DPRNN output $H_{i}$ as the queue, and TAC output $G_{i}$ as the value, leading to the construction of a multi-head self-attention (MHSA) block~\cite{transformer,10446337}:
+% Following this dimensional alignment, the model's selective attention mechanism is structured to process the speech embedding matrix $Y_{i}$ as the key, the DPRNN output matrix $H_{i}$ as the queue, and the TAC outputs $G_{i}$ as the value. This setup underpins the construction of the multi-head attention block, represented as:
+\begin{equation}
+\textstyle
+O_{i} = \text{MHSA}(H_{i}, Y_{i}, G_{i})
+\label{attention}
+\end{equation}
+The output, $O_{i}$, is then propagated as input into the subsequent DPRNN block for both separators.
+\subsection{Reconstruction}
+As indicated in Figure~\ref{sys_overview}, the extraction model generates left and right ear beamforming filters, using a filter-and-sum operation to estimate the target signal for frame $i$.
+\begin{equation}
+\textstyle
+    \hat{\mathbf{y}}_{i,target} = (\hat{\mathbf{h}}_{L}^{target}\ast \mathbf{x}_{1,i}+\hat{\mathbf{h}}_{R}^{target}\ast \mathbf{x}_{2,i})/2
+    \label{fas}
+\end{equation}
+For full signal reconstruction, the overlap-add technique is applied across all $m$ frames.
+\subsection{Loss Function}
+The end-to-end training utilises scale-invariant signal-to-distortion ratio (SI-SDR) separation loss, jointly optimising the speech and speaker extractors. The loss function is defined as follows
+\begin{equation}
+\mathcal{L}_{\text{SI-SDR}} = -20\log_{10} \frac{||(\hat{\mathbf{x}}^T\mathbf{x}/\mathbf{x}^T\mathbf{x})\cdot\mathbf{x}||}{||(\hat{\mathbf{x}}^T \mathbf{x}/\mathbf{x}^T \mathbf{x})\cdot\mathbf{x} - \hat{\mathbf{x}}||}
+\end{equation}
+
+where $\hat{\mathbf{x}}$ and $\mathbf{x}$ are the estimated signal and the target clean signal, respectively. Their means are normalised to zero.
+
+\section{Experiments}
+\subsection{Datasets}
+In the generation of the binaural training dataset, single-channel speech signals are convolved with HRTFs to simulate spatial auditory scenes.  For this purpose, we utilise the Surrey HRTF dataset~\cite{hrtf}, which is measured using the Knowles Electronic Manikin for Acoustic Research (KEMAR) dummy head~\cite{kemar}. This dataset contains HRTFs in azimuth range from $-90^{\circ}$ to $90^{\circ}$, with a resolution of $5^{\circ}$. 
+
+Concerning the speech corpus, we use the LibriSpeech dataset~\cite{librispeech}. In data pre-processing, all speech signals are truncated or extended to a duration of $4$ seconds with a $16$kHz sampling rate. The overlap ratio between dual speech signals is uniformly distributed from $0\%$ to $100\%$, ensuring an average overlap of $50\%$ across the dataset. Adjustments are made to align the two speech signals appropriately and normalise their volumes to achieve a random relative SNR ranging between 0 and 5 dB as outlined in~\cite{tac_fasnet}. The train, validation, and test set contains 20000, 5000, and 3000 samples correspondingly. No speakers overlap among all three sets. 
+
+For the spatial attribute of the dataset, the azimuth of each speaker is randomly selected within the interval of $-90^{\circ}$ to $90^{\circ}$ to ensure a uniform distribution across the dataset. Auxiliary speech for the target speaker is randomly selected from Librispeech, excluding the reference utterance used in the speech mixture, and is aligned to $8$ seconds through either trimming or padding to conform to dataset specifications.
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.8\columnwidth]{6-techchapter/Images/monaural_TSE.pdf}
+\caption{The monaural configuration.}
+\label{monaural_tse}
+\end{figure}
+\subsection{Model Configurations}
+In our study, we conducted experiments on two binaural models with different binaural features: Bi-CSim-TSE and Bi-IAC-TSE.
+% \footnote{Repository with code and additional results:(URL redacted as to not reveal author identity during review)}. 
+To highlight the significance of binaural hearing over monaural hearing, we also implemented a monaural version of the proposed model, as depicted in Figure~\ref{monaural_tse}. Unlike the binaural system, this version processes only one ear channel during training and evaluation and uses a single separator that receives only the spectral feature as input. In the selective attention block, TAC is not applied; instead, the value input to the multi-head attention module is set to be the same as the query.
+
+To evaluate the proposed model, we compared it with modified versions of representative baselines, including SpEx+~\cite{spex+} for single-channel TSE, and FaSNet~\cite{fasnet} and TD-SpkBeam~\cite{td_speakerbeam} for multi-channel TSE. Here, we adapt FaSNet to the TSE task and refer to the resulting baseline as FaSNet-TSE.
+
+For SpEx+ and TD-SpkBeam, we removed the auxiliary multi-task learning branch used for speaker classification, while retaining the speaker-embedding extraction component that is jointly optimised with the separation network. This modification was necessary because the train and validation sets in our experimental dataset contain disjoint speakers, unlike the WSJ0-2mix setting used in the original studies. Under this partition, training a speaker classification branch is not well matched to the data configuration.
+
+For feature extraction, the segment size was set to $K=36$\,ms (i.e. $576$ samples at a 16~kHz sampling rate), and the frame size was set to $N=4$\,ms ($64$ samples). The speaker-embedding dimension and the spectral feature dimension produced by the speaker extractor were both set to $64$. For the selective attention module, we used a 6-head attention block. The separator otherwise follows the same model-parameter settings as FaSNet~\cite{fasnet,tac_fasnet}. 
+
+\section{Results and Discussion}
+Table~\ref{results_table} presents the results for both binaural and monaural configurations against the modified version of existing models using widely accepted metrics in TSE tasks such as Scale-Invariant Signal-to-Distortion Ratio (SI-SDR), Signal-to-Distortion Ratio (SDR), Perceptual Evaluation of Speech Quality (PESQ), and Short-Time Objective Intelligibility (STOI). These metrics, along with tests on simulated left and right ear mixes, serve as benchmarks.
+
+The proposed systems, Monaural-TSE, Bi-IAC-TSE, and Bi-CSim-TSE, all incorporate a selective attention block for integrating speaker embeddings and outperform the modified SpEx+ and TD-SpkBeam baselines. This indicates that the proposed attention mechanism is effective in using speaker embeddings to guide target speaker extraction. Compared with TD-SpkBeam, the main architectural difference is that TD-SpkBeam estimates a target mask on the latent mixture representation, whereas the proposed framework estimates beamforming filters for time-domain binaural filter-and-sum processing. The results suggest that this time-domain beamforming formulation is advantageous because the estimated filters are applied directly to the waveform, reducing error accumulation associated with latent masking and decoder reconstruction.
+\begin{table*}[!t]
+\centering
+\caption{Extracted speech SDR (dB), SI-SDR (dB), PESQ, and STOI for the proposed models and modified existing TSE models.}
+\label{results_table}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{l c c c c c c}
+\toprule
+\textbf{Method} & \makecell[c]{\textbf{Speaker}\\\textbf{Embedding}} & \makecell[c]{\textbf{Input}\\\textbf{Type}} & \makecell[c]{\textbf{SI-SDR}\\\textbf{(dB)}} & \makecell[c]{\textbf{SDR}\\\textbf{(dB)}} & \textbf{PESQ} & \textbf{STOI} \\
+\midrule
+Mixture Left & - & Monaural & -13.51 & 0.60 & 1.17 & 0.50 \\
+Mixture Right & - & Monaural & -14.41 & 0.60 & 1.20 & 0.50 \\
+Modified SpEx+~\cite{spex+} & \checkmark & Monaural & 3.16 & 5.84 & 1.44 & 0.74 \\
+Monaural-TSE (Ours) & \checkmark & Monaural & 3.49 & 7.88 & 1.71 & 0.82 \\
+FasNet-TSE~\cite{tac_fasnet} & \checkmark & Binaural & 16.46 & 17.09 & 2.70 & 0.94 \\
+Modified TD-SpkBeam~\cite{td_speakerbeam} & \checkmark & Binaural & 17.48 & 18.20 & 2.98 & \textbf{0.96} \\
+Bi-IAC-TSE (Ours) & \checkmark & Binaural & 17.38 & 18.06 & 2.93 & 0.95 \\
+Bi-CSim-TSE (Ours) & \checkmark & Binaural & \textbf{18.52} & \textbf{19.12} & \textbf{3.05} & \textbf{0.96} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{6-techchapter/Images/filters_CSim.pdf}
+\caption{Visualisation of the frequency response spectrogram of the filter learned by Bi-CSim-TSE for a binaural speech mixture with speakers at $-75^\circ$ and $20^\circ$, where the target speaker is located at $-75^\circ$, close to the left ear.}
+\label{filter_visualization}
+\end{figure}
+
+Binaural configurations outperform monaural setups, highlighting the importance of dual-channel information and binaural interaction, consistent with psychoacoustic studies that suggest binaural hearing provides a more than $7$dB significant advantage over monaural hearing in one cocktail party environment~\cite{hawley2004benefit}. Furthermore, the comparison of our models to FasNet-TSE with two microphone settings shows the benefits of our proposed binaural interactive approach upon NCC based channel interactive ways, depending on the pre-separation waveform in FasNet.
+
+Among the proposed binaural models, Bi-CSim-TSE outperforms Bi-IAC-TSE, confirming that cosine similarity captures frame characteristics and location more effectively than IAC. It can be explained that time-domain analysis offers clearer preservation of the original spatial and temporal characteristics of the signal than learned latent representation from the speech encoder. This can help with the following time domain beamformer extractor to learn the repetitive and binaural differences, therefore inference the target source's spatial information.
+
+Furthermore, the visualised filter weights in Figure~\ref{filter_visualization} show that when the target speaker is positioned closer to the left ear, the proposed model places greater emphasis on the left filter and less on the right filter. This pattern is consistent with human selective hearing, where greater perceptual weight is typically given to the ear that provides more reliable information about the target speaker.
+% Our binaural TSE models have been shown to outperform the modified TD-SpkBeam. The most apparent difference between TD-SpkBeam and our model is that TD-SpkBeam estimates the mask for the target source and applies masking on the latent representation of the mixture input. However, our model aims to estimate beamformers to do time-domain binaural beamforming. We can conclude from the result that the time domain beamforming separator architecture gives better extraction performance as the estimated filter is directly applied to the time domain signal by filter-and-sum, avoiding unexpected error accumulation in the neural network during decoder reconstruction and masking.
+\section{Summary}
+In this chapter, binaural selective hearing was formulated as a target speaker extraction task in order to address \textbf{Research Question 2}. Built on a FaSNet-based framework, the proposed binaural models incorporated both spatial binaural cues and target speaker embeddings to simulate the joint roles of bottom-up binaural processing and top-down attentional guidance in selective hearing. Experimental results showed that binaural target speaker extraction consistently outperformed its monaural counterpart, confirming the importance of binaural interaction for modelling selective hearing in cocktail-party conditions. 
+
+Further comparisons demonstrated that the proposed cosine similarity based binaural interaction was more effective than inter-channel attention correlation, and that guiding the separator through a multi-head attention mechanism provided an effective way of integrating target speaker embeddings without requiring multi-task learning. Among the evaluated systems, the proposed Bi-CSim-TSE achieved the best overall performance, showing that this formulation provides an effective computational model of binaural selective hearing.
+
+Within the broader thesis, this chapter establishes the selective hearing formulation that bridges the thesis from monaural adaptive front-end modelling to binaural machine hearing. While the present chapter focuses on target driven selective extraction, the following chapters extend this binaural perspective toward adaptive front-end modelling for spatial hearing tasks.

@@ -1,0 +1,130 @@
+\chapter{Introduction}
+\section{Biologically Inspired Computational Auditory Scene Analysis}\label{intro:casa}
+% 5-6 pages about CASA introduction.
+Computational Auditory Scene Analysis (CASA)~\cite{casa,casa2} is a class of methods that aim to mimic human auditory scene analysis by decomposing an acoustic mixture into perceptually meaningful sound streams (e.g., speakers or events) and estimating their attributes, such as onset, offset, pitch, timbre, and spatial location, so that each source can be segregated, tracked, and interpreted in complex acoustic environments. 
+
+CASA is used anywhere you need a machine to ``make sense of” messy real-world audio, separating, grouping, locating, and tracking sound sources or events. For instance, CASA can support hearing aids and cochlear implants by enhancing a target talker while suppressing competing speakers and background noise, improving speech intelligibility in crowded scenes~\cite{hearing_aid1,hearing_aid2}. In smart-home and voice-assistant applications, CASA enables reliable speaker detection and speech understanding under overlapping speech and reverberation~\cite{smart_home1,smart_home2}. Within robotics and autonomous systems, auditory scene analysis can detect and localise critical events such as alarms, approaching vehicles, and human call, thereby improving situational awareness and safety~\cite{robotics1, robotics2}. In teleconferencing and communication systems, CASA-based separation and dereverberation can improve speech clarity and reduce listener fatigue in multi-talker meetings~\cite{teleconference1,teleconference2}. These examples highlight the broad and growing impact of CASA across diverse domains and underscore its importance for robust perception in complex acoustic scenes.
+
+To develop a CASA model, it is important to draw inspiration from the mechanisms of biological human hearing. In humans, auditory scene analysis (ASA) enables the auditory system to organise complex acoustic mixtures into perceptually meaningful streams by jointly exploiting multiple cues, such as pitch, temporal structure, and spatial location, in a complementary manner~\cite{cocktail,shamma2011temporal,ASA}.
+
+As shown in Figure~\ref{fig:1_1}, a real-world acoustic scene may contain multiple concurrent speakers, background music, barking dogs, and reverberation from the surrounding environment. In such a scenario, the binaural sound mixture arriving at the two ears is first processed by the peripheral auditory system. The signals are shaped by the outer and middle ears, analysed in the cochlea, and transduced into neural activity that is conveyed via the auditory nerve. The resulting neural representations are then processed along the ascending auditory pathway, including the cochlear nucleus, superior olivary complex, inferior colliculus, medial geniculate body, and auditory cortex~\cite{auditory_1,auditory_2,Grothe2010SoundLocalization}. This multi-stage processing supports the extraction and integration of auditory cues required for recognising sound objects, localising sound sources, selectively attending to a target source, and perceiving the surrounding acoustic environment. Accordingly, the machine-hearing tasks considered in this thesis can be broadly organised into three categories. The first is sound-object perception, including sound classification, source identity recognition, and spatial attribute estimation, such as distance. The second is selective hearing, namely the ability to attend to a target sound source in the presence of interfering sounds. The third is acoustic environment perception, which aims to infer and model the acoustic characteristics of the surrounding space.
+
+Although the human auditory system is remarkably effective at organising complex acoustic scenes, replicating such capabilities in machine hearing systems remains highly challenging. Despite the rapid progress of deep learning in tasks such as sound event detection (SED)~\cite{SED1,SED2,SED3}, blind source separation (BSS)~\cite{bss1,convtasnet,bss2}, and direction-of-arrival (DoA) estimation~\cite{doa1,doa2,doa3}, existing systems often show limited robustness when deployed in acoustic environments that differ from those encountered during training, for example under unseen noise conditions, varying reverberation, or multiple concurrent sound sources. A key reason is that most deep neural network (DNN) based models primarily learn statistical patterns from the training data and then operate with fixed processing parameters during inference~\cite{AdaFE_Qiquan}. By contrast, the human auditory system continuously analyses incoming acoustic signals and dynamically adjusts its auditory processing mechanisms to support robust perception and attentional control in changing environments. 
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.95\linewidth]{2-intro/Images/ch1_Fig1.pdf}
+    \caption{Illustration of human hearing in a complex auditory scene (left) and the corresponding biological auditory pathway for binaural sound processing (right).}
+    \label{fig:1_1}
+\end{figure}
+
+From a machine-hearing perspective, current audio signal processing models are typically composed of two parts: a front-end and a back-end. The front-end converts raw acoustic signals into intermediate representations that encode useful temporal, spectral, and spatial information, while the back-end performs higher-level inference and decision making based on these representations. In this sense, the front-end can be viewed as analogous to the peripheral and early-stage auditory system, whereas the back-end is more closely related to higher-level auditory perception and cognition.
+
+However, most recent progress in audio machine learning has focused on improving back-end architectures, with deep neural networks increasingly used to model brain decision making processes. In contrast, comparatively less effort has been devoted to designing front-ends that reflect the principles of biological hearing. Although self-supervised (SSL) and large-scale pre-trained audio front-ends~\cite{AST,wav2vec2,wavlm,hubert} have recently shown strong ability to provide general purpose representations for downstream tasks, such representations are still learned in a purely data-driven manner rather than being grounded in auditory physiology. Consequently, they often offer limited interpretability, depend heavily on large-scale training data and model capacity, and may be less suitable for lightweight, robust, and adaptive machine hearing systems.
+
+To bridge the gap between biological hearing principles and modern audio front-end design, this thesis presents a systematic investigation of biologically inspired auditory front-ends for machine hearing. The thesis aims to identify the properties of human auditory processing that are most relevant to robust perception, and to develop novel front-end paradigms that embed these properties into interpretable and adaptive auditory models for sound recognition, selective hearing, spatial perception, and acoustic environment understanding. 
+
+Understanding and modelling the human auditory system should begin with the simplest case, namely monaural hearing, which corresponds to machine hearing tasks based on single channel audio signals. Existing studies have established important foundations for learnable auditory front-ends in this setting~\cite{sincnet,LEAF,learnable_cnn,learnable_cnn2}, mainly for tasks that do not involve explicit spatial information. Building on this line of work, this thesis first investigates the auditory-inspired front-end LEAF~\cite{LEAF} to examine what is actually learned in a trainable auditory front-end. The analysis reveals that the dynamic range compression stage, implemented by per-channel energy normalisation (PCEN)~\cite{original_pcen,pcen_why_how}, is the component most strongly associated with task adaptation and may therefore be a suitable target for adaptive regulation under noisy conditions.
+
+One of the most important biological properties of monaural hearing is the adaptive behaviour of the cochlea, which dynamically regulates subband gain and selectivity according to the input sound pressure level (SPL), as shown in Figure~\ref{fig:1_4}~\cite{auditory_7,Ashmore2008,biological_dr_compress,Guinan2006Olivocochlear}. This process may be interpreted as a form of feedback control~\cite{Guinan2006Olivocochlear,Guinan2018Olivocochlear,biological_moc}. While previous work has explored neural feedback controllers for adaptive filterbank regulation~\cite{buddhi_AdaFE,AdaFE_Qiquan,similar_AdaFE}, such methods are often computationally expensive and not specifically designed for biologically inspired hearing models. This motivates the design of an adaptive auditory front-end in which PCEN serves as a controllable compression mechanism for time-varying subband gain regulation~\cite{original_pcen,pcen_why_how}, with the aim of improving robustness under noisy acoustic conditions. Chapters~\ref{c:tc1} and~\ref{c:tc2} present an in-depth investigation of this direction and introduce the proposed lightweight adaptive monaural front-end for robust audio classification tasks.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.9\linewidth]{2-intro/Images/ch1_Fig4.png}
+    \caption{Illustration of cochlear amplification and level-dependent frequency selectivity. Left: passive and active (adaptive) basilar membrane responses showing increased gain and sharper tuning. Right: basilar membrane responses at different sound pressure levels~\cite{johnstone1986basilar}.}
+    \label{fig:1_4}
+\end{figure}
+
+Secondly, this thesis extends the focus from monaural to binaural hearing, with particular emphasis on spatial hearing tasks. Human binaural hearing exploits interaural differences to localise sound sources, distinguish target speakers, and track source trajectories~\cite{rayleigh1907sound,Grothe2010SoundLocalization,track_2}, while also benefiting from top-down auditory attention through prior information about the target source~\cite{auditory_att,shinncunningham2008object,tse_overview}. Moreover, adaptive mechanisms of basilar membrane (BM) in Figure~\ref{fig:1_4} remain relevant in the binaural setting, affecting both ear-specific frequency selectivity and binaural interaction~\cite{Guinan2018Olivocochlear,Andeol2011AuditoryEfferents}.
+
+Inspired by these biological principles, this thesis investigates target speaker extraction (TSE) using spectral cues, binaural cosine similarity (CSim), and target speaker embeddings. It further develops an adaptive binaural time-frequency front-end with ear-specific neural controllers for multi-speaker localisation and distance estimation, and extends this framework with adaptive binaural coupling and closed-loop control for robust moving speaker tracking. Those proposed biologically inspired binaural modelling are discussed in Chapter~\ref{c:tc3} -~\ref{c:tc5}.
+
+Furthermore, while binaural hearing explains how spatial cues are perceived at the two ears, it mainly reflects listener-centred auditory perception rather than the structure of the acoustic environment itself. In many real-world spatial machine hearing tasks, robust perception also requires knowledge of the surrounding acoustic context, such as reverberation, source distance, and room characteristics~\cite{ratnam2003blind,ace,vanwaterschoot2025deep}. For example, the direct-to-reverberant ratio (DRR) is closely related to source distance and has been widely studied as an informative acoustic parameter for spatial and room acoustic estimation~\cite{nofoa_trad_drr,cnn_encoder,track_2}.
+
+This motivates extending binaural auditory perception to acoustic environment modelling. To this end, this thesis investigates spatial sound field representations based on first-order Ambisonics (FOA), which provide a compact representation of three-dimensional acoustic scenes. Based on this representation, Chapter~\ref{c:tc6} explores a unified framework for acoustic context estimation, aiming to comprehensively infer environmental properties from spatial audio recordings.
+
+% Real-world acoustic environments often contain multiple sound sources, background noise, reverberation, and dynamic spatial configurations, making robust machine hearing a difficult problem. As a result, many studies in computational auditory scene analysis and machine hearing attempt to draw inspiration from biological hearing mechanisms.
+
+% In a typical machine hearing system, the processing pipeline can be conceptually divided into two components: a front-end and a back-end. The front-end transforms raw acoustic signals into intermediate representations, in a manner analogous to the peripheral auditory system, including the outer ear, cochlea, and early auditory pathway. The back-end then performs higher-level perception and decision making, similar to the role of the central auditory system and brain in interpreting auditory information.
+
+% While significant progress has been achieved in designing powerful back-end models using modern machine learning techniques, comparatively less attention has been paid to the design of biologically inspired front-end representations. However, the quality and structure of the front-end representation strongly influence the performance and robustness of the entire machine hearing system. Therefore, this thesis focuses on the design and analysis of biologically inspired auditory front-end models, aiming to better capture key characteristics of human hearing and improve the robustness of machine hearing in complex acoustic environments.
+
+
+% properties of human auditory system
+% with graphs to explain the functionality
+% link the human auditory system with the neural network-based machine hearing framework
+
+\section{Thesis Objective}\label{ch1:thesis_objective}
+Building on the limitations discussed above, this thesis investigates biologically inspired approaches to robust machine hearing, with primary emphasis on adaptive audio front-end design and complementary emphasis on structured spatial representation for acoustic context modelling. The central argument is that robustness in complex acoustic scenes depends not only on more powerful back-end models, but also on front-end representations that can adapt to changing inputs and preserve the auditory and spatial structure most relevant to downstream perception.
+
+Specifically, as illustrated in Figure~\ref{fig:1_2}, the adaptive audio front-end paradigm developed in this thesis introduces a trainable controller that learns how to adjust the parameters of a computational auditory front-end, such as an auditory filterbank, over time. Unlike fixed or learnable front-end paradigms, which operate in a purely feedforward manner and apply fixed parameter settings during inference, the proposed adaptive paradigm enables sequential parameter updates by a feedback controller conditioned on the incoming audio. At each time step, the controller estimates front-end parameters from the current input frame and applies them to process the subsequent frame, thereby allowing the front-end to adapt continuously to changing acoustic conditions. In the monaural and binaural parts of the thesis, this idea is realised through feedback-controlled auditory front-ends. In the acoustic-context part, the same representational perspective motivates a structured spatial feature that preserves environmental information unavailable to conventional single-channel features.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.78\linewidth]{2-intro/Images/ch1_Fig2.png}
+    \caption{The overview of different front-end paradigms, where the adaptive front-end is the main focus of this thesis.}
+    \label{fig:1_2}
+\end{figure}
+
+Accordingly, the thesis is guided by the following research questions:
+\begin{itemize}
+    \item \textbf{Research Question 1:} Which components of a computational auditory front-end are most suitable for adaptive control when designing a monaural adaptive front-end?
+
+    \item \textbf{Research Question 2:} How can a monaural adaptive front-end be extended to a binaural adaptive front-end for spatial machine hearing tasks, such as target speaker extraction, multi-speaker localisation and distance estimation, and moving speaker tracking?
+
+    \item \textbf{Research Question 3:} Can acoustic context be modelled as a unified spatial representation of the environment, and can such modelling provide a more effective framework for machine hearing?
+\end{itemize}
+
+\section{Organization of Thesis}
+To address these research questions, the thesis is organised around three linked themes: monaural adaptive front-end modelling, binaural adaptive and selective hearing, and spatial acoustic environment modelling. As illustrated in Figure~\ref{fig:1_3}, the role of each chapter is summarised below.
+
+\textbf{Chapter 2} reviews the literature relevant to the thesis. It introduces the auditory principles that motivate the work, surveys monaural and binaural front-end paradigms, reviews acoustic context estimation from speech and spatial audio, and identifies the main research gaps that motivate the later technical chapters.
+
+\textbf{Chapter 3} investigates what modern monaural learnable audio front-ends actually learn. Using the widely adopted auditory-inspired LEAF front-end as a case study, this chapter analyses the roles of its learnable filtering, smoothing, and dynamic range compression components. The results show that the compression stage is most strongly associated with downstream task performance. The chapter further examines whether this mechanism can be selectively adapted under noisy conditions, thereby motivating the transition from trainable to adaptive front-end design. 
+
+\textbf{Chapter 4} introduces LEAF-APCEN, a lightweight biologically inspired adaptive monaural front-end that performs inference-time dynamic range compression through a neural controller. The controller enables time-varying, energy-dependent compression, analogous to adaptive processing in the human cochlea. The chapter evaluates the proposed method across several audio classification tasks under both clean and acoustically challenging conditions. It also analyses and visualises the behaviour of fixed, learnable, and adaptive representations, validating the adaptive front-end paradigm and providing insight into its improved robustness. Chapter~\ref{c:tc2} extends the work presented in Chapter~\ref{c:tc1}.
+
+\textbf{Chapter 5} forms the bridge from monaural modelling to binaural selective hearing. It investigates target speaker extraction using synthesised binaural mixtures together with target speaker embeddings, in order to simulate top-down auditory attention to an attended speaker in concurrent-speaker scenarios. The chapter demonstrates that binaural interaction and prior target information are both important for modelling selective hearing in cocktail-party environments. 
+
+\textbf{Chapter 6} investigates bottom-up attention in binaural hearing. It presents BiEAR, a human-auditory-inspired adaptive binaural front-end for multi-speaker localisation and distance estimation. BiEAR uses ear-specific feedback controllers to regulate auditory filter selectivity through Q-factor adaptation during inference. The chapter evaluates the model under both anechoic and real-room conditions, including seen and unseen speakers, and analyses its adaptive filter behaviour. The results show that adaptive auditory principles can be extended from monaural processing to binaural spatial hearing. 
+
+\textbf{Chapter 7} extends the BiEAR framework introduced in Chapter~\ref{c:tc4} to the task of robust binaural moving-speaker tracking. Specifically, the chapter reformulates the adaptive binaural front-end as a closed-loop control system by incorporating tracking state as feedback. The enhanced controller jointly regulates auditory filtering and the time-varying binaural coupling mechanism, enabling more stable and robust frame-level localisation performance for moving speakers.
+
+\textbf{Chapter 8} broadens the scope of the thesis from speaker-centred machine hearing to the modelling of acoustic environments. It presents a unified framework for acoustic context estimation based on a novel computational spatial audio summarisation feature and a neural-network-based back-end. The proposed model estimates time-varying acoustic attributes, including reverberation and clarity, and also supports room size and speaker orientation estimation.
+
+\textbf{Chapter 9} concludes the thesis by synthesising the findings across all technical chapters, restating the main contributions, and outlining future research directions.
+% [chapter map]
+\begin{figure}[!ht]
+    \centering
+    \includegraphics[width=0.78\linewidth]{2-intro/Images/ch1_Fig3.png}
+    \caption{Overview of the thesis organisation. Following the literature review in Chapter~2, the thesis is structured into three main themes: monaural adaptive front-end modelling, binaural adaptive front-end modelling, and acoustic context estimation, which are developed in Chapters~3--8 and concluded in Chapter~9.}
+    \label{fig:1_3}
+    
+\end{figure}
+
+\section{Major Contributions}
+The thesis makes six main technical contributions, each corresponding to one of the technical chapters from Chapter~\ref{c:tc1} to Chapter~\ref{c:tc6}:
+\begin{itemize}
+  \item[1.] \textbf{A component-level analysis of learnable auditory front-end adaptation:}
+  This thesis presents an in-depth analysis of what is learned by the LEAF front-end for monaural audio classification. The analysis shows that Per-Channel Energy Normalisation (PCEN), rather than the learnable filterbank or smoothing components, is the stage most strongly associated with task adaptation. It further shows that selectively adapting the PCEN layer can improve robustness under noisy conditions. This contribution is developed in Chapter~\ref{c:tc1}.
+
+  \item[2.] \textbf{A lightweight adaptive monaural front-end for robust audio classification:}
+  \textit{LEAF-APCEN} is proposed as a monaural adaptive audio front-end that integrates a simplified two-parameter PCEN formulation (\textit{SimpPCEN}) with a neural feedback controller. During inference, the controller dynamically modulates subband normalisation, producing time-varying dynamic range compression gains that improve robustness under babble noise, background music, and sound pressure level variation. This contribution is developed in Chapter~\ref{c:tc2}.
+
+  \item[3.] \textbf{A binaural selective-hearing framework for target speaker extraction:}
+  A binaural selective-hearing model is developed for target speaker extraction using synthesised binaural mixtures generated with head-related transfer functions (HRTFs), target speaker embeddings, and an explicit cosine-similarity-based binaural interaction mechanism. The resulting framework provides a task formulation that links biological selective hearing to target-speaker-conditioned extraction under overlapping-speaker conditions. This contribution is developed in Chapter~\ref{c:tc3}.
+
+  \item[4.] \textbf{An adaptive binaural front-end for localisation and distance estimation:}
+  \textit{BiEAR} is proposed as a human-auditory-inspired adaptive binaural front-end that enables ear-specific control of a binaural auditory filterbank via neural feedback controllers motivated by the medial olivocochlear (MOC) efferent pathway. BiEAR improves multi-speaker localisation and distance estimation in anechoic conditions and demonstrates stronger adaptation to reverberant environments. This contribution is developed in Chapter~\ref{c:tc4}.
+
+  \item[5.] \textbf{A state-aware extension of adaptive binaural front-end control for moving-speaker tracking:}
+  An enhanced version of BiEAR is developed for time-varying source characteristics and moving-speaker scenarios. By conditioning front-end control on tracking state and introducing adaptive binaural coupling, the framework extends adaptive binaural processing from quasi-static localisation to dynamic tracking under motion and reverberation. This contribution is developed in Chapter~\ref{c:tc5}.
+
+  \item[6.] \textbf{A unified spectro-spatial representation for acoustic context estimation from Ambisonics:}
+  The \textit{Spectro-Spatial Covariance Vector (SSCV)} is introduced to capture temporal, spectral, and spatial information from First-Order Ambisonics (FOA) signals. Together with FOA-specific neural back-ends, SSCV enables a unified framework for frequency-dependent estimation of DRR, $T_{30}$, and $C_{50}$, as well as room volume and source orientation, while maintaining robustness under pink and babble noise. This contribution is developed in Chapter~\ref{c:tc6}.
+\end{itemize}
+% listed 5-6 thesis contributions
+
+% totally about 12 pages
+
+
+
+

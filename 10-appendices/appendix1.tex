@@ -1,0 +1,63 @@
+\chapter[Appendix: a]{SSCV Vectorization in Chapter 8}\label{a:supps}
+\section{Derivation of Each Dimension of SSCV from FOA} \label{appendix}
+Let the STFT complex-valued coefficients for FOA in the $n^{\text{th}}$ frame and $b^{\text{th}}$ frequency band be denoted by
+\[
+W_{n,b},\, X_{n,b},\, Y_{n,b},\, Z_{n,b}.
+\]
+After applying smoothing, the covariance matrix is given by
+\begin{equation}
+\mathbf{Cov}_{\mathbf{x}}(n,b) =
+\begin{bmatrix}
+W_{n,b}W_{n,b}^* & W_{n,b}X_{n,b}^* & W_{n,b}Y_{n,b}^* & W_{n,b}Z_{n,b}^* \\
+X_{n,b}W_{n,b}^* & X_{n,b}X_{n,b}^* & X_{n,b}Y_{n,b}^* & X_{n,b}Z_{n,b}^* \\
+Y_{n,b}W_{n,b}^* & Y_{n,b}X_{n,b}^* & Y_{n,b}Y_{n,b}^* & Y_{n,b}Z_{n,b}^* \\
+Z_{n,b}W_{n,b}^* & Z_{n,b}X_{n,b}^* & Z_{n,b}Y_{n,b}^* & Z_{n,b}Z_{n,b}^*
+\end{bmatrix},
+\label{eq:covariance_matrix}
+\end{equation}
+where the superscript $^*$ denotes the complex conjugate.
+
+Next, we extract the diagonal elements of Eq. \eqref{eq:covariance_matrix}, and multiply them by a real DFT matrix. In the general expression in Eq.~\eqref{general_eqn}, for $M=4$, we have
+\begin{equation}
+\begin{aligned}
+\mathbf{\mathcal{R}}_{n,b}[i:i+3] &=
+\begin{bmatrix}
+\frac{1}{2} & \frac{1}{2} & \frac{1}{2} & \frac{1}{2} \\
+-\frac{\sqrt{2}}{2} & -\frac{\sqrt{2}}{2} & 0 & \frac{\sqrt{2}}{2} \\
+0 & \frac{\sqrt{2}}{2} & 0 & -\frac{\sqrt{2}}{2} \\
+\frac{1}{2} & -\frac{1}{2} & \frac{1}{2} & -\frac{1}{2}
+\end{bmatrix}
+\cdot
+\begin{bmatrix}
+W_{n,b}W_{n,b}^* \\
+X_{n,b}X_{n,b}^* \\
+Y_{n,b}Y_{n,b}^* \\
+Z_{n,b}Z_{n,b}^*
+\end{bmatrix} \\[1ex]
+&=
+\begin{bmatrix}
+\frac{1}{2}\left(|W_{n,b}|^2 + |X_{n,b}|^2 + |Y_{n,b}|^2 + |Z_{n,b}|^2\right) \\
+-\frac{\sqrt{2}}{2}\left(|W_{n,b}|^2 + |X_{n,b}|^2\right) \\
+\frac{\sqrt{2}}{2}\left(|Y_{n,b}|^2 - |Z_{n,b}|^2\right) \\
+\frac{1}{2}\left(|W_{n,b}|^2 - |X_{n,b}|^2 + |Y_{n,b}|^2 - |Z_{n,b}|^2\right)
+\end{bmatrix},
+\label{eq:real_dft}
+\end{aligned}
+\end{equation}
+where $i = 0$ designates the starting index. In this expression, the first element corresponds to the average power across all channels. After normalization by this term, the remaining three elements represent the deviations or accumulations of the channel power intensities relative to the overall average. This serves as a spatial feature of the sound source.
+
+For the remaining components of the SSCV, we consider the off-diagonal elements, which are derived from the pairwise covariance terms of the $W$, $X$, $Y$, and $Z$ channels. There are a total of six unique pairs. For example, consider the pair $\{W_{n,b}X_{n,b}^*,\, X_{n,b}W_{n,b}^*\}$. Let
+\[
+W_{n,b}X_{n,b}^* = a_{n,b} + j\,b_{n,b},
+\]
+so that, by the properties of complex conjugation,
+\[
+X_{n,b}W_{n,b}^* = a_{n,b} - j\,b_{n,b}.
+\]
+Following the transformation described in Eq.~\eqref{vectorization_spatial}, the vectorization for this pair is given by
+\begin{equation}
+\mathbf{\mathcal{R}}_{n,b}[i:i+1] = \sqrt{2} \begin{bmatrix} a_{n,b} \\ b_{n,b} \end{bmatrix},
+\end{equation}
+with $i=5$, indicating the corresponding position in the SSCV.
+
+In summary, the vectorization process generates 12 additional dimensions from 6 pairs by scaling the real and imaginary parts of the inter-channel covariance values. These dimensions capture inter-channel phase information, serving as another crucial spatial descriptor of the sound source alongside intensity difference.

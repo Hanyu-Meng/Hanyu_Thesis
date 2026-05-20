@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls /Library/TeX/texbin/ 2>&1 | head -30; ls /usr/local/texlive/ 2>&1 | head -5; ls /opt/homebrew/bin/ 2>&1 | grep -i tex | head -10)",
+      "Read(//Library/TeX/**)",
+      "Read(//usr/local/**)",
+      "Read(//opt/homebrew/bin/**)",
+      "Read(//Applications/**)",
+      "Bash(mdfind -name pdflatex)",
+      "Bash(awk '/^@/ {match\\($0, /\\\\{[^,]+/\\); print substr\\($0, RSTART+1, RLENGTH-1\\)}' references.bib)",
+      "Read(//tmp/**)",
+      "Bash(grep -rho \"\\\\\\\\\\\\\\\\cite[a-z]*\\\\{[^}]*\\\\}\" --include=\"*.tex\" . | grep -oE \"\\\\{[^}]+\\\\}\" | tr -d \"{}\" | tr \",\" \"\\\\n\" | tr -d \" \" | sort -u > /tmp/cite_keys.txt; wc -l /tmp/cite_keys.txt; comm -23 /tmp/cite_keys.txt /tmp/bib_keys.txt > /tmp/missing.txt; echo \"===Missing citations \\(in tex but not in references.bib\\):\"; wc -l /tmp/missing.txt; head -50 /tmp/missing.txt)",
+      "Bash(grep -n \"^@inproceedings{LEAF,\" references.bib)",
+      "Bash(awk '/^@/ {match\\($0,/\\\\{[^,]+/\\); k=substr\\($0,RSTART+1,RLENGTH-1\\); c[k]++; if\\(c[k]>1\\) print \"DUPLICATE:\", k, \"line\", NR}' references.bib)",
+      "Bash(grep -nE \"^@.*\\\\{LEAF,\" references.bib)",
+      "Bash(grep -cE \"^@.*\\\\{LEAF,\" references.bib)",
+      "Bash(awk -F'[{,]' '/^@/ {gsub\\(/[ \\\\t]/,\"\",$2\\); c[$2]++} END {for\\(k in c\\) if\\(c[k]>1\\) print c[k], k}' references.bib)",
+      "Bash(awk '/\\\\\\\\begin\\\\{[^}]+\\\\}/ {match\\($0, /\\\\\\\\begin\\\\{[^}]+\\\\}/\\); b=substr\\($0,RSTART+7,RLENGTH-8\\); gsub\\(/\\\\*/,\"\",b\\); cnt[b]++} /\\\\\\\\end\\\\{[^}]+\\\\}/ {match\\($0, /\\\\\\\\end\\\\{[^}]+\\\\}/\\); e=substr\\($0,RSTART+5,RLENGTH-6\\); gsub\\(/\\\\*/,\"\",e\\); cnt[e]--} END {for\\(k in cnt\\) if\\(cnt[k]!=0\\) print FILENAME, k, cnt[k]}' main.tex 2-intro/main.tex 3-literature/main.tex 4-techchapter/main.tex 5-techchapter/main.tex 6-techchapter/main.tex 7-techchapter/main.tex 8-techchapter/main.tex 9-techchapter/main.tex 11-conclusion/main.tex 1-pre/abstract.tex 1-pre/ack.tex 1-pre/abbreviations.tex 1-pre/publications.tex 10-appendices/appendix1.tex)",
+      "Bash(brew install *)",
+      "Bash(ps aux *)",
+      "Read(//Users/hanyu/Library/Caches/Homebrew/downloads/**)"
+    ],
+    "additionalDirectories": [
+      "/tmp"
+    ]
+  }
+}

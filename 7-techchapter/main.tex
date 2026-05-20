@@ -1,0 +1,397 @@
+\chapter[Binaural Adaptive Front-Ends for Multi-Speaker Localisation and Distance Estimation]{Binaural Adaptive Front-Ends for Multi-Speaker Localisation and Distance Estimation} \label{c:tc4} 
+\section{Introduction}
+Chapter~\ref{c:tc3} formulated binaural selective hearing with top-down attention as a target speaker extraction task. This chapter continues to address \textbf{Research Question 2} by investigating adaptive binaural mechanisms for binaural sound source localisation and distance estimation. These spatial hearing tasks are important for applications such as binaural speech enhancement~\cite{binaural_SE_1,binaural_SE_2}, acoustic scene analysis~\cite{ASA_1,ASA_2,lee2025deepasa}, and speaker tracking in robotics~\cite{track_1,track_2,ipdnet}. In particular, this chapter focuses on whether adaptive binaural processing can improve the robustness of localisation and distance estimation, moving machine hearing closer to human-like spatial perception in complex and dynamically changing acoustic environments~\cite{spille14_interspeech}.
+
+As reviewed in Sections~\ref{lit:localisation_tracking} and~\ref{lit:binaural_feature}, recent deep learning based binaural localisation models combine multiple spatial cues, including auditory-scaled spectrograms~\cite{Vecchiotti2019WaveLoc,fu25_interspeech,Kuang2025BASTMamba}, interaural phase and level differences~\cite{Wang2023FramewiseMSSL,DeepEar,Jazaeri2025MultiSpeakerDOA,auditory_inspired_binaural}, generalised cross-correlation~\cite{Tokala2025BinauralLocEAA}, and other inter-channel relative features~\cite{Yang2021DeepDPRTF}. However, similar to the monaural front-ends discussed in Chapter~\ref{c:tc2}, most of these models rely on fixed inference-time processing, which limits their ability to adapt to non-stationary scenes and unseen environments. In addition, their front-ends are largely feedforward and do not incorporate adaptive efferent feedback, an important property of human hearing~\cite{Guinan2018Olivocochlear}.
+
+The biological perspective on adaptive efferent feedback in binaural hearing is illustrated in Fig.~\ref{ch6_fig:intro} and reviewed in Section~\ref{lit:binaural}. Incoming binaural signals are first shaped by the pinna and decomposed in the cochlea, then relayed via the cochlear nucleus (CN) to brainstem nuclei for spatial cue extraction. In particular, the MSO is associated with ITD processing, whereas the LSO is associated with ILD processing. These binaural cues are subsequently integrated in higher auditory centres, such as the inferior colliculus (IC) and the auditory cortex, to support spatial hearing~\cite{Grothe2010SoundLocalization,Ashida2011Jeffress}. Importantly, this predominantly feedforward pathway is further modulated by the MOC efferent system, which dynamically regulates cochlear gain and frequency selectivity through outer hair cells via both fast CN-driven reflexive feedback (path~a) and top-down feedback from higher auditory centres (path~b)~\cite{Guinan2018Olivocochlear,Andeol2011AuditoryEfferents}. This chapter focuses only on the fast CN-driven reflexive pathway (path~a).
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=0.9\textwidth]{7-techchapter/Images/Fig1_v4.png}
+  \caption{Overview of the human binaural auditory system with MSO/LSO-based ITD/ILD extraction and adaptive MOC efferent modulation.}
+  \label{ch6_fig:intro}
+\end{figure}
+Overall, building on the adaptive monaural front-end proposed in Chapter~\ref{c:tc2}, this chapter extends the adaptive front-end paradigm to binaural modelling. The main contributions are as follows: (1) We propose BiEAR, a human-auditory-inspired adaptive binaural front-end that incorporates MOC-inspired neural feedback to regulate filterbank selectivity through subband Q-factor control during inference. (2) We develop ear-specific neural feedback controllers with two frame-wise Q-modulation strategies, namely absolute and relative control, enabling time--frequency adaptive and potentially asymmetric filtering in the left and right pathways. (3) We evaluate BiEAR on multi-speaker localisation and distance estimation tasks, showing improved robustness in unseen acoustic environments and providing interpretable analysis through visualisation of the learned filterbank dynamics.
+\section{BiEAR}
+\subsection{Model Overview}\label{sec:model_overview}
+An overview of BiEAR is shown in Fig.~\ref{fig:biear}. Following prior work~\cite{DeepEar,fu25_interspeech}, we uniformly partition the azimuth range $[0^\circ,360^\circ)$ into eight $45^\circ$ sectors. 
+Accordingly, BiEAR comprises eight sector-wise SAD-Nets for joint source detection, azimuth estimation, and distance classification. Given the binaural input, each SAD-Net jointly predicts: (i) whether an active source is present in the sector, (ii) the source azimuth if a source is detected, and (iii) the distance class of each detected sound source.
+\begin{figure*}[!t]
+  \centering
+  \begin{subfigure}[b]{\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{7-techchapter/Images/Fig2_a_v3.png}
+    \caption{Overview of the proposed BiEAR framework.}
+    \label{fig:biear}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.75\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{7-techchapter/Images/Fig2_controller.png}
+    \caption{Controller Structure.}
+    \label{fig:neural_controller}
+  \end{subfigure}
+  \caption{The overview of the proposed binaural model with a feedback-controlled adaptive front-end.}
+  \label{fig:biear_overview}
+\end{figure*}
+
+\subsection{Adaptive Binaural Features}
+Given a one-second binaural waveform segment $x^{L/R}[n]$, we perform framing and STFT with a Hann window, obtaining the complex time--frequency representation $X^{L/R}[t,f]$.
+
+To form an auditory-inspired subband representation, we group the STFT coefficients using $K$ adjustable Gabor filters~\cite{LEAF} distributed on the ERB scale~\cite{erb_scale}. The filtering process in the frequency domain can be expressed as:
+\begin{subequations}
+\begin{align}
+Z^{L/R}[t,k]
+&= \sum_{f} W_t^k(f)\, X^{L/R}[t,f], \\
+W_t^k(f)
+&= \exp\left(
+-\frac{(f - f_c^k)^2}{2\,(\mathrm{BW}_t^k)^2}
+\right),
+\end{align}
+\end{subequations}
+where $k \in \{0,1,\ldots,K-1\}$ is the subband index, and $f_c^k$ and $\mathrm{BW}_t^k$ denote the centre frequency and time-varying adaptive bandwidth of the $k$-th filter, respectively. The grouped representation $Z^{L/R}[t,k] \in \mathbb{C}$ preserves both magnitude and phase, which are required for binaural cue extraction.
+
+The neural controller modulates frequency selectivity by adjusting the filter quality factor (Q-factor), defined as $Q_t^k = f_c^k / \mathrm{BW}_t^k$. Following prior monaural adaptive front-end~\cite{AdaFE_Qiquan,buddhi_AdaFE}, Q control effectively regulates subband selectivity. With fixed $f_c^k$, increasing $Q_t^k$ narrows $\mathrm{BW}_t^k$ and increases filter gain, yielding a more selective response in the corresponding subband, analogous to frequency dependent auditory attention. Details of the proposed Q-control mechanisms are provided in Section~\ref{sec:neural_control}. From $Z^{L/R}[t,k]$, we derive binaural spatial cues, including ILD and IPD, as
+\begin{equation}
+\mathrm{ILD}[t,k]=20 \log_{10} \frac{|Z^{L}[t,k]| + \varepsilon}{|Z^{R}[t,k]| + \varepsilon},
+\end{equation}
+
+\begin{equation}
+\mathrm{IPD}[t,k] = \operatorname{arg}\bigl(
+Z^{L}[t,k]\,(Z^{R}[t,k])^{*} \bigr),
+\end{equation}
+where $\varepsilon$ is a small constant for numerical stability.
+
+In BiEAR, we compute binaural CC directly from the raw waveform as an auditory-inspired coarse cue of interaural similarity and broadband signal level~\cite{Lindemann1986}, and use it together with the ILD and IPD maps as inputs to the back-end networks. As shown in Fig.~\ref{fig:biear}, we compress the temporal dimension of the ILD and IPD maps using two GRU layers (hidden dimensions: 200 and 100), yielding two 100-dimensional embeddings. For dimensional consistency, CC is computed over $\pm 3$\,ms interaural delays, producing a 100-dimensional representation.
+\subsection{Q-Factor Modulation and Control}
+\label{sec:neural_control}
+\subsubsection{Neural Feedback Controller}
+We design a neural feedback controller that emulates auditory efferent feedback and dynamically adjusts filter selectivity based on the input. As shown in Fig.~\ref{fig:neural_controller}, each controller comprises a GRU layer (hidden size 128) followed by three Sigmoid Linear Unit (SiLU) activated fully connected (FC) layers with output sizes 128, 128, and $K$, respectively, and the final layer is hyperbolic tangent nonlinearity, yielding a bounded control signal $\delta[t,k] \in [-1,1]$.
+% using two ear-specific controllers with identical architectures.
+ 
+At each frame $t$, the controller input concatenates the instantaneous subband SPL: $E^{L/R}[t,k]=|Z^{L/R}[t,k]|$ and a smoothed SPL trace $\tilde{E}^{L/R}[t,k]$ computed by an exponential moving average:
+$\tilde{E}[t,k]=\beta\,\tilde{E}[t-1,k]+(1-\beta)\,E[t,k]$, where $\beta\in[0,1]$ controls the temporal memory. The controller outputs a frame-wise, frequency dependent modulation signal that adjusts the filterbank Q-factors for the current frame. The baseline Q-factor $Q_0[k]$ is initialised from a standard ERB-spaced filterbank with $K$ subbands.
+\subsubsection{Frequency-Dependent Q-Variation Profile}
+Following prior work~\cite{buddhi_AdaFE,AdaFE_Qiquan}, we incorporate frequency dependent flexibility into the Q modulation by defining a base Q-variation profile whose range increases with centre frequency. We first map each centre frequency to the ERB-rate scale,
+$e_k=\mathrm{ERBRate}(f_c^k)$, and normalise it using the minimum and maximum ERB-rate values across subbands:
+\begin{equation}
+\begin{aligned}
+u_k &= \frac{E_k - E_{\min}}{E_{\max} - E_{\min}}, \\
+\Delta Q_k &= \Delta Q_{\mathrm{base}}
+\Big(m_{\mathrm{low}} + (m_{\mathrm{high}} - m_{\mathrm{low}})\,u_k\Big),
+\end{aligned}
+\end{equation}
+where $u_k\in[0,1]$ is the normalised ERB rate, and $m_{\mathrm{low}}$, $m_{\mathrm{high}}$, and $\Delta Q_{\mathrm{base}}$ control the minimum, maximum, and overall magnitude of the Q-variation range. Consequently,
+$\Delta Q_k \in[\Delta Q_{\mathrm{base}}m_{\mathrm{low}},\Delta Q_{\mathrm{base}}m_{\mathrm{high}}]$.
+
+\subsubsection{Q-Factor Control Strategies}
+We combine the baseline Q-factor $Q_0[k]$, the frequency dependent variation range $\Delta Q[k]$, and the controller output $\delta[t,k]$ via two frame-wise control strategies: \textbf{absolute} and \textbf{relative} Q control.
+
+\textbf{Absolute Q control:} The controller applies an additive offset to the baseline Q-factor:
+
+\begin{equation}
+Q^{\mathrm{abs}}[t,k]= \mathrm{clip}\left(Q_0[k] + \Delta Q[k]\, \delta[t,k],
+Q_{\min}, Q_{\max}\right),
+\end{equation}
+where $\mathrm{clip}(\cdot)$ bounds the Q-factor within $[Q_{\min},Q_{\max}]$ for numerical stability.
+
+\textbf{Relative Q control:} Alternatively, the controller modulates selectivity multiplicatively by scaling the baseline Q-factor:
+\begin{equation}
+Q^{\mathrm{rel}}[t,k]=\mathrm{clip}\left(Q_0[k]\big(1 + \Delta Q[k]\, \delta[t,k]\big),
+Q_{\min}, Q_{\max}\right).
+\end{equation}
+
+Absolute control applies an additive offset to $Q_0[k]$, resulting in a uniform additive modulation across subbands, whereas relative control scales $Q_0[k]$ multiplicatively, producing Q changes proportional to the Q value baseline and thus inherently frequency dependent.
+
+% Compared with absolute control, relative control adapts the Q-factor proportionally to $Q_0[k]$, yielding more frequency-dependent modulation of filter selectivity.
+\subsection{Back-end and Training Approach}
+The back-end network takes as input the concatenation of three 100-dimensional binaural feature embeddings. This 300-dimensional vector is first projected through a bottleneck of three FC layers with output sizes of 512, 400, and 200.
+
+The bottleneck output is then fed into $S=8$ sector-wise SAD-Nets (Section~\ref{sec:model_overview}). Each SAD-Net starts with a shared FC layer of 100 units and branches into three task-specific MLP heads for source detection, azimuth estimation, and distance classification. Each head comprises three FC layers with output sizes 50, 10, and $1$ for source detection and azimuth regression or the number of distance classes for distance classification. All FC layers use Rectified Linear Unit (ReLU) activations.
+
+We train the model with a joint multi-task objective:
+
+\begin{equation}
+\begin{aligned}
+\mathcal{L}_{\text{total}}
+= \sum_{s=1}^{S} \Big[
+&\lambda_{1}\mathcal{L}_{\text{BCE}}(y_s,\hat{y}_s) \\
+&+ \mathcal{I}_s \Big(
+\lambda_{2}\mathcal{L}_{\text{MSE}}(\theta_s,\hat{\theta}_s)
++ \lambda_{3}\mathcal{L}_{\text{CE}}(\mathbf{d}_s,\hat{\mathbf{d}}_s)
+\Big)
+\Big],
+\end{aligned}
+\label{eq:loss}
+\end{equation}
+where $\lambda_{1}$--$\lambda_{3}$ balance the three tasks. Here, $y_s$ and $\hat{y}_s$ are the ground truth and predicted source presence logits for sector $s$. The indicator $\mathcal{I}_s\in\{0,1\}$ masks the azimuth and distance losses so they are applied only when a source is active in sector $s$. Finally, $\theta_s$ and $\hat{\theta}_s$ denote the ground truth and estimated azimuth angles, and $\mathbf{d}_s$ and $\hat{\mathbf{d}}_s$ are the ground-truth and predicted categorical distance distributions.
+
+\section{Experimental Setups}\label{sec:experiments}
+\subsection{Data Preparation}\label{sec:experiments-data}
+% \subsubsection{Anechoic Binaural Data}\label{sec:data-anechoic}
+An anechoic binaural speech dataset was generated following the DeepEar protocol~\cite{DeepEar}. Clean monaural utterances were drawn from TIMIT~\cite{timit}, clipped or zero-padded to 1 second, and spatialized by convolving with anechoic binaural room impulse responses (BRIRs). Multi-speaker mixtures were created by independently spatializing multiple utterances with randomly sampled azimuths and distances and then summing the resulting binaural signals. All BRIR datasets used for anechoic training and reverberant evaluation are sourced from the TU Berlin database~\cite{kemar} and are summarized in Table~\ref{tab:room_config}. The resulting anechoic training set (\textit{Anechoic-train}) contains 72{,}000 samples, while the validation and test sets (\textit{Anechoic-val} and \textit{Anechoic-test}) each contain 9{,}000 samples, with equal proportions of one-, two-, and three-speaker mixtures. We further construct a speaker-independent test set (\textit{Anechoic-test-unseen-spk}) of 9{,}000 samples using TIMIT speakers disjoint from training.
+
+To evaluate robustness and adaptation in practical environments, we use BRIR recordings from two real rooms: a low-reverberation meeting room and a highly reverberant lecture hall as shown in Table~\ref{tab:room_config}. For each room, we generate a 9{,}000-sample test set using utterances from the TIMIT TEST split, ensuring all speakers are unseen. We report performance both without adaptation and with environment transfer, where the anechoic pre-trained model is fine-tuned on 10\% of the reverberant test data and evaluated on the remaining 90\%.
+
+Because the reverberant BRIR distances do not exactly match the discrete distance classes used during anechoic training, distance estimation is formulated with five classes: four in-range classes (0.5~m, 1~m, 2~m, and 3~m) and an additional \textit{other} class for distances $>3$~m. For samples within 3~m, predictions are counted as correct if mapped to the nearest training distance class.
+
+\begin{table}[!t]
+\centering
+\captionsetup{skip=2pt}
+\caption{Summary of the BRIR datasets and the corresponding azimuth and distance ranges used for training and evaluation.}
+\vspace{3mm}
+\label{tab:room_config}
+\small
+\setlength{\tabcolsep}{7pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{l|l|c|c}
+\hline
+\rowcolor[HTML]{EFEFEF}
+\textbf{Environment} & \textbf{BRIR Dataset} & \textbf{Azimuth Range} & \textbf{Distance Range} \\
+\hline
+Anechoic & TU-Berlin Anechoic~\cite{kemar} & $0^\circ$--$360^\circ$ & $\{0.5,\,1,\,2,\,3\}$ m \\
+\hline
+Meeting room & TU-Berlin Spirit~\cite{spirit} & $90^\circ$--$270^\circ$ & $2$ m \\
+\hline
+Lecture hall & TU-Berlin Auditorium3~\cite{auditorium3} & $90^\circ$--$270^\circ$ & $\{1.5,\,2.93,\,3.97,\,5.49\}$ m \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Model Configurations}\label{sec:experiments-model}
+We compare BiEAR with AuralNet~\cite{fu25_interspeech}, the current state-of-the-art 3D binaural localisation model, and DeepEar~\cite{DeepEar}, a strong and widely used auditory-inspired baseline. Since these methods share a similar binaural multi-task back-end design with our framework, we ensure a fair comparison by keeping a unified back-end for all methods and varying only the front-end components.
+
+All models were trained with the joint loss in Eq.~\ref{eq:loss} and optimised using Adam~\cite{Adam}, with $\lambda_{1}=0.25$, $\lambda_{2}=0.45$, and $\lambda_{3}=0.35$. Training was conducted for up to 100 epochs with a batch size of 64, early stopping (patience = 10), an initial learning rate of $10^{-4}$, weight decay of $10^{-5}$, and gradient clipping at 0.3. We selected the checkpoint with the lowest validation loss for evaluation. For environment transfer, the anechoic pre-trained models were fine-tuned for 20 epochs following~\cite{DeepEar}.
+
+Input signals were framed using a 20~ms window with a 10~ms hop, and the ERB filterbank used $K=100$ bands. We evaluate five BiEAR variants for ablation: (1) \textbf{BiEAR w/o Control}, a passive model without the neural Q-controller; (2) \textbf{BiEAR + Single Controller + Abs}, which uses a shared controller for both ears with concatenated left/right subband SPLs as input and the absolute control strategy; (3) \textbf{BiEAR + Single Controller + Rel}, identical to (2) but using the relative control strategy; (4) \textbf{BiEAR + Dual Controller + Abs}; and (5) \textbf{BiEAR + Dual Controller + Rel}, both using dual controllers as described in Section~\ref{sec:neural_control} with absolute and relative control, respectively. For all variants, the Q-factor was bounded to $[Q_{\min}, Q_{\max}]$ with $Q_{\min}=0.05$ and $Q_{\max}=30$, and the controller input was temporally smoothed with $\beta=0.8$. The absolute control used $\Delta Q_{\text{base}}=2$, $m_{\text{low}}=0.5$, and $m_{\text{high}}=5$, while the relative control used $\Delta Q_{\text{base}}=1$, $m_{\text{low}}=0.3$, and $m_{\text{high}}=5$, yielding a frequency dependent Q-variation range from 1.6 (lowest frequency) to 29.2 (highest frequency), following prior monaural adaptive front-end~\cite{buddhi_AdaFE}.\footnote{The Code and checkpoints are available at \url{https://github.com/Hanyu-Meng/BiEAR}.}
+
+\section{Results and Discussions}\label{sec:results}
+\subsection{Anechoic Environments}\label{sec:results-anechoic}
+Table~\ref{tab:performance} summarises the performance of the baselines and BiEAR variants trained on \textit{Anechoic-train}, validated on \textit{Anechoic-val}, and evaluated on \textit{Anechoic-test} and the speaker disjoint set \textit{Anechoic-test-unseen-spk} under one-, two-, and three-speaker mixtures. We report sound detection accuracy, azimuth MAE, and distance classification accuracy, computed as the mean over all eight azimuth sectors. The model complexity of all compared systems is summarised in Table~\ref{tab:model_params}. Since the number of trainable parameters depends only on the model architecture, it is identical across the 1-, 2-, and 3-speaker settings.
+
+As shown in the results, incorporating the neural controller yields consistent gains across all speaker counts and further confirms the advantage of the dual controller design over using a shared controller for both ears. We therefore adopt \textit{BiEAR + Dual Controller + Rel.} in subsequent experiments, as it provides the best overall performance. Compared with absolute control, relative control scales the modulation by the ERB-derived baseline $Q_0[k]$, resulting in more consistent subband bandwidth adjustments and improved training stability. BiEAR achieves comparable performance on seen and unseen speakers, motivating the use of unseen speaker test sets in the following diverse-room adaptation experiments. Compared with the baselines, the proposed active BiEAR improves sound detection and azimuth estimation, while AuralNet performs best on distance estimation, likely because its self-attention better emphasises direct-path cues that benefit distance perception.
+
+\begin{table}[!ht]
+\centering
+\captionsetup{skip=2pt}
+\caption{Performance comparison in anechoic conditions for seen / unseen speakers. Values are reported as seen / unseen. Best results in each block are shown in bold.}
+\label{tab:performance}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+
+{\normalsize\bfseries (a) 1-speaker\par}
+\vspace{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Method & Sound Detect Acc. (\%) & Azim. MAE ($^\circ$) & Dist. Acc. (\%) \\
+\midrule
+DeepEar~\cite{DeepEar} & 99.78 / 99.78 & 0.80 / 0.82 & 95.03 / 95.13 \\
+AuralNet~\cite{fu25_interspeech} & 99.58 / 99.50 & 0.73 / 0.78 & \textbf{98.12 / 97.89} \\
+BiEAR w/o Controller & 99.62 / 99.64 & 0.63 / 0.61 & 96.73 / 96.95 \\
+BiEAR + Single Ctrl. + Abs. & 99.65 / 99.61 & 0.54 / 0.58 & 96.99 / 96.97 \\
+BiEAR + Single Ctrl. + Rel. & 99.62 / 99.65 & 0.57 / 0.53 & 97.00 / 97.00 \\
+BiEAR + Dual Ctrl. + Abs. & 99.85 / 99.76 & 0.43 / 0.48 & 97.65 / 97.54 \\
+BiEAR + Dual Ctrl. + Rel. & \textbf{99.90 / 99.80} & \textbf{0.36 / 0.39} & 97.84 / 97.65 \\
+\bottomrule
+\end{tabular*}
+
+\vspace{0.8em}
+
+{\normalsize\bfseries (b) 2-speakers\par}
+\vspace{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Method & Sound Detect Acc. (\%) & Azim. MAE ($^\circ$) & Dist. Acc. (\%) \\
+\midrule
+DeepEar~\cite{DeepEar} & 95.19 / 95.19 & 5.09 / 5.73 & 85.42 / 83.39 \\
+AuralNet~\cite{fu25_interspeech} & 96.00 / 95.94 & 3.82 / 3.83 & \textbf{89.12 / 88.78} \\
+BiEAR w/o Controller & 94.07 / 94.20 & 4.67 / 4.64 & 82.45 / 82.42 \\
+BiEAR + Single Ctrl. + Abs. & 94.02 / 94.12 & 4.51 / 4.48 & 82.40 / 82.52 \\
+BiEAR + Single Ctrl. + Rel. & 94.22 / 94.23 & 4.40 / 4.47 & 82.93 / 82.76 \\
+BiEAR + Dual Ctrl. + Abs. & 96.50 / 96.25 & 3.28 / 3.47 & 85.72 / 85.42 \\
+BiEAR + Dual Ctrl. + Rel. & \textbf{96.85 / 96.77} & \textbf{3.05 / 3.13} & 86.61 / 86.66 \\
+\bottomrule
+\end{tabular*}
+
+\vspace{0.8em}
+
+{\normalsize\bfseries (c) 3-speakers\par}
+\vspace{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Method & Sound Detect Acc. (\%) & Azim. MAE ($^\circ$) & Dist. Acc. (\%) \\
+\midrule
+DeepEar~\cite{DeepEar} & 89.23 / 88.62 & 10.27 / 10.40 & 73.07 / 72.01 \\
+AuralNet~\cite{fu25_interspeech} & 89.80 / 88.90 & 9.23 / 9.45 & \textbf{75.45 / 74.78} \\
+BiEAR w/o Controller & 86.91 / 86.16 & 10.47 / 10.62 & 69.00 / 68.55 \\
+BiEAR + Single Ctrl. + Abs. & 86.47 / 86.59 & 10.26 / 10.37 & 68.92 / 68.73 \\
+BiEAR + Single Ctrl. + Rel. & 86.73 / 86.18 & 10.19 / 10.39 & 69.46 / 69.04 \\
+BiEAR + Dual Ctrl. + Abs. & 90.30 / 89.55 & 8.43 / 8.71 & 72.75 / 72.16 \\
+BiEAR + Dual Ctrl. + Rel. & \textbf{90.82 / 90.72} & \textbf{8.03 / 8.18} & 73.91 / 73.65 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\captionsetup{skip=2pt}
+\caption{Number of trainable parameters for the models evaluated in Table~\ref{tab:performance}. }
+\label{tab:model_params}
+\small
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}l|c@{}}
+\toprule
+Method & \# Params \\
+\midrule
+\multicolumn{1}{@{}l|}{\textbf{Baselines}} & \\
+DeepEar~\cite{DeepEar} & 2.08 M \\
+AuralNet~\cite{fu25_interspeech} & 1.37 M \\
+\midrule
+% \addlinespace[3pt]
+\multicolumn{1}{@{}l|}{\textbf{BiEAR variants}} & \\
+BiEAR w/o Controller & 1.29 M \\
+BiEAR + Single Controller. + Abs. & 1.54 M \\
+BiEAR + Single Controller + Rel. & 1.54 M \\
+BiEAR + Dual Controller + Abs. & 1.63 M \\
+BiEAR + Dual Controller + Rel. & 1.63 M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------- Table 6.3 (clean split-panel version) ----------
+\begin{table}[!ht]
+\centering
+\captionsetup{skip=3pt}
+\caption{Performance comparison in practical environments with unseen speakers. Each entry is reported as \textbf{direct evaluation / after environment transfer}.}
+\label{tab:performance_rooms}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.10}
+
+{\normalsize\bfseries (a) 1-speaker\par}
+\vspace{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Method & Det. Acc. (\%) & Azim. MAE ($^\circ$) & Dist. Acc. (\%) \\
+\midrule
+\rowcolor{tablegray}
+\multicolumn{4}{@{}l}{\textbf{Meeting room}} \\
+\midrule
+DeepEar~\cite{DeepEar} & 66.64 / 85.18 & 15.19 / 6.30 & 8.05 / 83.33 \\
+AuralNet~\cite{fu25_interspeech} & 64.97 / 88.31 & 14.47 / 5.19 & 61.91 / 92.19 \\
+BiEAR + Rel. Control & \textbf{70.39 / 93.74} & \textbf{12.31 / 3.92} & \textbf{69.73 / 93.98} \\
+\addlinespace[2pt]
+\midrule
+\rowcolor{tablegray}
+\multicolumn{4}{@{}l}{\textbf{Lecture hall}} \\
+\midrule
+DeepEar~\cite{DeepEar} & 72.81 / 80.88 & 14.58 / 7.75 & 11.86 / 78.15 \\
+AuralNet~\cite{fu25_interspeech} & 71.03 / 88.79 & 13.99 / 4.27 & 68.64 / \textbf{90.89} \\
+BiEAR + Rel. Control & \textbf{74.92 / 93.22} & \textbf{10.87 / 3.35} & \textbf{74.72} / \textbf{90.89} \\
+\bottomrule
+\end{tabular*}
+
+\vspace{0.9em}
+
+{\normalsize\bfseries (b) 2-speakers\par}
+\vspace{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Method & Det. Acc. (\%) & Azim. MAE ($^\circ$) & Dist. Acc. (\%) \\
+\midrule
+\rowcolor{tablegray}
+\multicolumn{4}{@{}l}{\textbf{Meeting room}} \\
+\midrule
+DeepEar~\cite{DeepEar} & 63.00 / 86.38 & 20.86 / 11.27 & 7.06 / 85.81 \\
+AuralNet~\cite{fu25_interspeech} & 63.24 / 91.04 & 17.56 / 7.90 & 54.23 / 91.90 \\
+BiEAR + Rel. Control & \textbf{78.52 / 93.45} & \textbf{14.41 / 6.87} & \textbf{64.44 / 93.70} \\
+\addlinespace[2pt]
+\midrule
+\rowcolor{tablegray}
+\multicolumn{4}{@{}l}{\textbf{Lecture hall}} \\
+\midrule
+DeepEar~\cite{DeepEar} & 63.00 / 73.78 & 19.63 / 13.21 & 17.10 / 67.92 \\
+AuralNet~\cite{fu25_interspeech} & 71.99 / 82.46 & 15.64 / 9.15 & 63.84 / 80.83 \\
+BiEAR + Rel. Control & \textbf{72.69 / 85.55} & \textbf{14.45 / 8.74} & \textbf{66.19 / 80.84} \\
+\bottomrule
+\end{tabular*}
+
+\vspace{0.9em}
+
+{\normalsize\bfseries (c) 3-speakers\par}
+\vspace{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Method & Sound Detect Acc. (\%) & Azim. MAE ($^\circ$) & Dist. Acc. (\%) \\
+\midrule
+\rowcolor{tablegray}
+\multicolumn{4}{@{}l}{\textbf{Meeting room}} \\
+\midrule
+DeepEar~\cite{DeepEar} & 53.45 / 86.14 & 23.53 / 13.28 & 6.82 / 85.42 \\
+AuralNet~\cite{fu25_interspeech} & 63.44 / 93.46 & 18.17 / 8.07 & 52.25 / 92.46 \\
+BiEAR + Rel. Control & \textbf{78.91 / 95.51} & \textbf{14.85 / 6.59} & \textbf{62.76 / 95.26} \\
+\addlinespace[2pt]
+\midrule
+\rowcolor{tablegray}
+\multicolumn{4}{@{}l}{\textbf{Lecture hall}} \\
+\midrule
+DeepEar~\cite{DeepEar} & 53.45 / 66.13 & 24.64 / 18.82 & 22.60 / 59.84 \\
+AuralNet~\cite{fu25_interspeech} & \textbf{71.59} / 80.88 & 18.26 / 13.71 & 58.66 / 71.64 \\
+BiEAR + Rel. Control & 70.72 / \textbf{82.93} & \textbf{17.74 / 12.73} & \textbf{58.98 / 72.57} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+\newpage
+\subsection{Diverse-room adaptation}\label{sec:results-reverb}
+Table~\ref{tab:performance_rooms} reports results in two real rooms (meeting room and lecture hall) before and after environment transfer operation, followed by the transfer learning approach in~\cite{DeepEar}, for the baselines and \textit{BiEAR + Dual Controller + Rel.} to evaluate adaptation to new acoustic conditions. Since Table~\ref{tab:performance} indicates that speaker identity has a negligible effect, the speakers used for room adaptation are all unseen. In the lecture hall, the recorded source distances do not match the discrete distance classes used for anechoic training (Table~\ref{tab:room_config}), leading to generally lower distance estimation accuracy than in the meeting room. 
+
+According to the results, DeepEar and AuralNet benefit substantially from environment transfer when adapting to unseen rooms, indicating a strong reliance on new environment adaptation for robustness. However, even after adaptation, their performance remains below that of the proposed model. In contrast, BiEAR achieves consistently strong results in both environments and is further improved by environment transfer, demonstrating higher robustness and more effective adaptation. These findings support our design motivation: BiEAR can adapt rapidly and stably to reverberant conditions by learning the new room dynamics and adjusting its auditory selectivity tuning in a manner analogous to human auditory processing.
+\begin{figure*}[!ht]
+  \centering
+  % --- Legend (单独一行) ---
+  \begin{subfigure}[b]{\textwidth}
+    \centering
+    \hspace*{-0.02\textwidth}%
+    \includegraphics[width=0.76\linewidth]{7-techchapter/Images/Fig3_c_legend.png}
+    % 不给 legend 单独 caption（保持你原来的语义：legend 只是图例）
+  \end{subfigure}
+  \vspace{0.8em} % 可调：0.3em / 0.5em / 0.8em
+  % --- Three panels (同一行三张) ---
+  \begin{subfigure}[b]{0.8\textwidth}
+    \centering
+    \includegraphics[width=0.9\linewidth]{7-techchapter/Images/Fig3_a_v3.png}
+    \caption{Q variation over time and frequency.}
+    \vspace{2mm}
+    \label{fig:results_fig3_a}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.8\textwidth}
+    \centering
+    \includegraphics[width=0.9\linewidth]{7-techchapter/Images/Fig3_b_v3.png}
+    \caption{Filter selectiveness at a specific time frame.}
+    \vspace{2mm}
+    \label{fig:results_fig3_b}
+  \end{subfigure}
+  \hfill
+\begin{subfigure}[b]{0.9\textwidth}
+  \centering
+  \hspace*{0.12\textwidth}%
+  \includegraphics[width=0.9\linewidth]{7-techchapter/Images/Fig3_c_v5.png}
+  \caption{Magnitude representation: passive vs. active.}
+  \vspace{2mm}
+  \label{fig:results_fig3_c}
+\end{subfigure}
+
+  \caption{Adaptive filterbank behaviour of \textbf{BiEAR + Dual Controller + Rel.} for a single speaker at $292^\circ$ (front-right) and 2~m. Selected subbands: low $\approx$ 159~Hz, mid $\approx$ 821~Hz, and high $\approx$ 3.86~kHz. ``Passive'' is w/o controller; ``Active'' is adaptive.}
+  \label{fig:results_fig3}
+\end{figure*}
+\subsection{Visualization and analysis}\label{sec:results-visualization}
+To better understand BiEAR, Fig.~\ref{fig:results_fig3_a} visualises the frame-wise Q-factor changes during inference for a single speaker binaural input, while Fig.~\ref{fig:results_fig3_b} shows how these variations change filter selectivity in representative low-, mid-, and high-frequency subbands at the $5^{\mathrm{th}}$ frame. In this example, the source is closer to the right ear. Accordingly, BiEAR increases right-ear selectivity (higher Q) in the mid/high bands, sharpening the response where head-shadow effects produce stronger and more reliable ILD cues. In the low band, BiEAR reduces the right-ear Q (wider bandwidth) while increasing the left-ear Q, supporting more phase samples in the right ear, consistent with time difference cues being most informative at low frequencies. Overall, the ear and time--frequency dependent Q modulation exhibits an interpretable, attention-like behaviour that emphasises the ear and subbands carrying the most informative spatial cues. As further shown in Fig.~\ref{fig:results_fig3_c}, active control also yields a more concentrated time--frequency magnitude distribution, enhancing salient regions and suppressing less informative ones, which supports robust back-end prediction.
+
+\section{Summary}
+In this chapter, we continued to address \textbf{Research Question 2} by proposing BiEAR, a human auditory inspired adaptive binaural front-end for multi-speaker localisation and distance estimation. The proposed framework incorporates MOC-inspired neural feedback to regulate filterbank Q-factors, enabling time--frequency adaptive and ear-specific modulation. Across both anechoic and real-room conditions, including unseen speakers and unseen environments, BiEAR achieved consistent improvements in detection and azimuth estimation while maintaining robustness under reverberation. Visualisations further revealed interpretable, attention-like selectivity patterns that emphasise informative subbands over time. 
+
+In summary, this chapter demonstrates that adaptive auditory principles can be effectively extended from monaural front-end modelling to binaural spatial hearing. It therefore establishes the adaptive binaural front-end foundation for the next chapter, where the framework is further extended to closed-loop control for robust moving-speaker tracking.

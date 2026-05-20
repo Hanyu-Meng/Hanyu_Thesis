@@ -1,0 +1,284 @@
+\chapter[Closed-Loop Adaptive Binaural Front-Ends for Moving Speaker Tracking]{Closed-Loop Adaptive Binaural Front-Ends for Moving Speaker Tracking} \label{c:tc5} 
+\section{Introduction}
+Chapter~\ref{c:tc4} showed that adaptive regulation of ear-specific filter selectivity can improve the robustness of binaural spatial representations for localisation and distance estimation. However, the BiEAR controller in that chapter is primarily driven by the current acoustic input and is evaluated on short, quasi-static scenes. In realistic listening environments, a target speaker may move continuously, disappear temporarily, or reappear after interference and reverberant degradation. However, human auditory system can 
+
+Under such conditions, robust spatial hearing requires more than input-dependent adaptation alone: the system should also use its ongoing tracking state to guide subsequent front-end control.
+
+This chapter extends BiEAR to a state-aware closed-loop moving-speaker tracking framework, referred to as BiEAR-Track. The model combines three components. First, a state-aware adaptive binaural front-end regulates ear-specific Q-factors over time using both local sensory evidence and the previous tracking state. Second, a learnable binaural coupling gate controls how left- and right-ear control signals influence one another at each time-frequency location. Third, an IPDNet-inspired temporal-spatial back-end performs frame-level tracking and feeds the estimated state back to the front-end controller. The resulting system forms a closed loop between adaptive binaural cue formation and moving-source state estimation.
+
+This chapter completes the binaural part of \textbf{Research Question~2} of this thesis. Chapter~\ref{c:tc3} formulated binaural selective hearing as target speaker extraction, Chapter~\ref{c:tc5} introduced adaptive binaural spatial cue regulation for localisation and distance estimation, and the present chapter extends this adaptive paradigm to dynamic tracking. The main question addressed here is whether tracking-state feedback and learnable binaural coupling can stabilise binaural front-end adaptation when the target source moves over time.
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{8-techchapter/Images/BiEAR_Track_Fig1.png}
+    \caption{Overview of the proposed biologically inspired binaural tracking framework for multiple moving speakers.}
+    \label{fig:biear_tracking_overview}
+\end{figure}
+The contributions of this chapter are as follows:
+\begin{enumerate}[label=(\roman*)]
+    \item It proposes BiEAR-Track, a state-aware closed-loop adaptive binaural front-end for frame-level moving-speaker tracking.
+    \item It introduces a learnable time-frequency binaural coupling gate that controls how left- and right-ear adaptive control streams interact.
+    \item It evaluates the framework using moving-speaker tracking metrics, including activity detection, azimuth error, distance error, velocity error, trajectory jitter, and track continuity.
+    \item It analyses the learned control policies through coupling maps, Q-control maps, and signed ear-dominance maps, providing an interpretable view of adaptive binaural tracking.
+\end{enumerate}
+
+\section{Problem Formulation}
+Given a binaural waveform segment $\mathbf{x}\in\mathbb{R}^{2\times S}$, the goal is to estimate the frame-level state of a moving target speaker over $T$ frames. For frame $t$, the target state is defined as
+\begin{equation}
+    \mathbf{y}_t = \{a_t, \theta_t, d_t\},
+\end{equation}
+where $a_t\in\{0,1\}$ denotes target activity, $\theta_t$ is the target azimuth, and $d_t$ is the source distance. To avoid angular discontinuity at the $-\pi/\pi$ boundary, azimuth is represented as a two-dimensional unit vector,
+\begin{equation}
+    \mathbf{u}_t = [\cos\theta_t,\ \sin\theta_t].
+\end{equation}
+
+The model predicts activity logits, azimuth unit vectors, distance estimates, and confidence values for each frame.
+
+
+\subsection{Proposed BiEAR-Track framework}
+
+\subsection{Overall Architecture}
+BiEAR-Track consists of an adaptive binaural front-end, a state-aware controller, a learnable binaural coupling gate, an IPDNet-inspired temporal-spatial back-end, and frame-level tracking heads. The adaptive front-end converts the binaural waveform into time-frequency features while dynamically regulating the filter selectivity of the left and right channels. The back-end then models temporal and cross-band dependencies, and the tracking heads predict frame-level activity, azimuth, distance, and confidence.
+
+\subsection{State-Aware Adaptive Binaural Front-End}
+As in Chapter~\ref{c:tc5}, the binaural waveform is projected onto an auditory-inspired ERB-spaced filterbank. Unlike the input-driven controller in BiEAR, the control signal in BiEAR-Track is conditioned on both local acoustic evidence and the previous tracking state. At frame $t$, the controller input includes left and right subband energy statistics, binaural reliability cues, and a previous state vector
+\begin{equation}
+    \mathbf{s}_{t-1} =
+    [\cos\hat{\theta}_{t-1},\ \sin\hat{\theta}_{t-1},\ \hat{v}_{t-1},\ \hat{c}_{t-1},\ \hat{a}_{t-1}],
+\end{equation}
+where $\hat{v}_{t-1}$ denotes angular velocity, $\hat{c}_{t-1}$ denotes confidence, and $\hat{a}_{t-1}$ denotes estimated activity. This formulation allows the front-end to adapt not only to the current binaural signal, but also to recent motion and tracking reliability.
+
+\subsection{Learnable Binaural Coupling Gate}
+Let $\delta^{\mathrm{raw}}_L(t,k)$ and $\delta^{\mathrm{raw}}_R(t,k)$ denote the uncoupled controller outputs for the left and right ears at frame $t$ and subband $k$. A learnable coupling gate $\alpha(t,k)\in[0,1]$ regulates the interaction between the two control streams:
+\begin{equation}
+    \delta_L(t,k) =
+    \tanh\left(\delta^{\mathrm{raw}}_L(t,k) + \alpha(t,k)\delta^{\mathrm{raw}}_R(t,k)\right),
+\end{equation}
+\begin{equation}
+    \delta_R(t,k) =
+    \tanh\left(\delta^{\mathrm{raw}}_R(t,k) + \alpha(t,k)\delta^{\mathrm{raw}}_L(t,k)\right).
+\end{equation}
+This mechanism enables the model to learn when the two ears should be regulated independently and when cross-ear information should influence front-end control.
+
+\subsection{Adaptive Q-Factor Modulation}
+The coupled control signals modulate the Q-factors of the left and right auditory filters. With relative Q-control, the update is
+\begin{equation}
+    Q_L(t,k)=Q_0(k)\left[1+\Delta Q(k)\delta_L(t,k)\right],
+\end{equation}
+\begin{equation}
+    Q_R(t,k)=Q_0(k)\left[1+\Delta Q(k)\delta_R(t,k)\right],
+\end{equation}
+where $Q_0(k)$ is the passive Q-factor and $\Delta Q(k)$ is a frequency-dependent modulation range. Relative control is used as the default because it scales the modulation according to the baseline selectivity of each frequency band.
+
+\subsection{IPDNet-Inspired Temporal-Spatial Back-End}
+The back-end follows the full-band and narrow-band modelling principle used in IPDNet-style localisation networks. Narrow-band temporal modelling captures the evolution of spatial cues over time within each frequency band, while full-band fusion captures cross-frequency dependencies in binaural localisation cues. The resulting frame-level hidden representation is passed to tracking heads for activity detection, azimuth regression, distance regression, and confidence estimation.
+
+\subsection{Loss Function and Closed-Loop Training}
+The total loss combines task supervision with motion and control regularisation:
+\begin{equation}
+    \mathcal{L}_{\mathrm{total}} =
+    \lambda_{\mathrm{act}}\mathcal{L}_{\mathrm{act}}
+    + \lambda_{\mathrm{az}}\mathcal{L}_{\mathrm{az}}
+    + \lambda_{\mathrm{dist}}\mathcal{L}_{\mathrm{dist}}
+    + \lambda_{\mathrm{vel}}\mathcal{L}_{\mathrm{vel}}
+    + \lambda_{\mathrm{ctrl}}\mathcal{L}_{\mathrm{ctrl}}
+    + \lambda_{\mathrm{cpl}}\mathcal{L}_{\mathrm{cpl}}.
+\end{equation}
+Here $\mathcal{L}_{\mathrm{act}}$ is frame-wise binary cross-entropy for activity, $\mathcal{L}_{\mathrm{az}}$ supervises the azimuth unit vector, $\mathcal{L}_{\mathrm{dist}}$ supervises distance, $\mathcal{L}_{\mathrm{vel}}$ encourages angular-velocity consistency, $\mathcal{L}_{\mathrm{ctrl}}$ penalises abrupt control changes, and $\mathcal{L}_{\mathrm{cpl}}$ regularises the coupling gate to avoid trivial collapse.
+
+Training is performed in two stages. The first stage pretrains the model using open-loop or teacher-forced state information. The second stage performs closed-loop fine-tuning, gradually reducing the teacher-forcing ratio so that the controller becomes increasingly exposed to its own predicted states.
+
+\section{Experimental Setup}
+\textbf{Proposed BiMS-2mix Dataset}:
+We construct \textit{BiMS-2mix}, a simulated binaural moving-speaker dataset for two-speaker sound source tracking. Clean speech signals are randomly selected from the LibriSpeech corpus~\cite{librispeech}, where the training, validation, and test mixtures are generated from \texttt{train-clean-100}, \texttt{dev-clean}, and \texttt{test-clean}, respectively. Each utterance is a 6-second two-channel binaural mixture sampled at 16~kHz and contains two moving speech sources. For each mixture, two speech clips are randomly selected and assigned independent active intervals. Their overlap ratio is uniformly sampled from $[0,1]$, and binary source activity labels are provided for each output frame.
+
+Binaural rendering is performed using subject-specific HRTFs from the CIPIC database~\cite{cipic}. We use 36 CIPIC subjects for the training, validation, unseen-speaker, and unseen-room subsets, and reserve the remaining 9 subjects for the unseen-HRTF test set. For each utterance, one HRTF subject is randomly selected as the listener. Each source moves on the horizontal plane with zero elevation, azimuth constrained to $[-150^\circ,150^\circ]$, distance constrained to $[0.5,3.0]$~m, and speed uniformly sampled from $[0,1]$~m/s. The trajectory is updated every 20~ms by moving the source along a randomly perturbed heading direction, producing smooth random-walk motion. Each mono source is rendered independently by frame-wise convolution with the corresponding left/right HRIRs, using a 40~ms Hann window with 20~ms hop. 
+
+Room reverberation is approximated by adding first-order binaural image-source reflections and an exponentially decaying stochastic late reverberation tail, parameterised by the sampled room size and RT60. The direct sound is rendered with CIPIC HRTFs, while early reflections and a late exponentially decaying reverberant tail are generated according to the sampled room size and RT60. For the training, validation, unseen-speaker, and unseen-HRTF subsets, room dimensions are sampled from $6\times6\times2.5$~m to $10\times8\times6$~m, and RT60 is sampled from $[0.2,1.3]$~s. The unseen-room test set uses larger and more reverberant rooms, with dimensions from $10\times8\times6$~m to $14\times12\times8$~m and RT60 from $[1.3,1.8]$~s. Localisation supervision is generated every 192~ms, following the settings in~\cite{ipdnet}. For each output frame and each source, BiMS-2mix provides DOA, Cartesian position, source--listener distance, speed, and binary activity labels. 
+
+The dataset contains 30,000 training utterances, 2,000 validation utterances, and three 1,000-utterance test subsets: unseen speakers, unseen HRTFs, and unseen rooms.
+\begin{table}[!t]
+\centering
+\caption{Summary of the BiMS dataset splits used for moving-speaker tracking.}
+\label{tab:ch7_dataset_summary}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Split} 
+& \textbf{\# Samples} 
+& \textbf{\# Speakers} 
+& \makecell{\textbf{\# HRTF}\\\textbf{subjects}} 
+& \makecell{\textbf{RT$_{60}$}\\\textbf{(s)}} 
+& \makecell{\textbf{Room geometry}\\\textbf{$[L_x,L_y]\times[L_w,L_h]$ (m)}} \\
+\midrule
+Train & 30,000 & 251 & 36 & $0.2$--$1.3$ & $[6,10]\times[6,8]\times[2.5,6]$ \\
+Validation & 2,000 & 40 & 36 & $0.2$--$1.3$ & $[6,10]\times[6,8]\times[2.5,6]$ \\
+Test-unseen-HRTF & 1,000 & 40 & 9 & $0.2$--$1.3$ & $[6,10]\times[6,8]\times[2.5,6]$ \\
+Test-unseen-speakers & 1,000 & 40 & 36 & $0.2$--$1.3$ & $[6,10]\times[6,8]\times[2.5,6]$ \\
+Test-unseen-rooms & 1,000 & 40 & 36 & $1.3$--$1.8$ & $[10,14]\times[8,12]\times[6,8]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Real-world Dataset}: 
+We evaluate real-world generalisation on the LOCATA dataset~\cite{loellmann2018locata}, which provides real-room recordings under different source motion and microphone-array configurations. We use only Task~3 and Task~4, corresponding to single and multiple moving speaker localization with static arrays. Since the proposed model operates on binaural signals, we use the \texttt{dummy} array, where hearing-aid microphones are mounted on a dummy head, and select only the left-front and right-front microphones as the binaural input. The rear hearing-aid microphones and all other arrays are excluded. Both the development and evaluation subsets in LOCATA are used only for testing.
+\subsection{Baselines and Ablations}
+The main ablation compares five systems: a fixed front-end, an input-driven BiEAR-style adaptive front-end, a state-aware-only model, a binaural-coupling-only model, and the full BiEAR-Track model. External baselines include a SELD-CRNN-style binaural tracker, an IPDNet-inspired fixed-front-end tracker, and a classical GCC-PHAT tracking baseline.
+
+\subsection{Evaluation Metrics}
+The evaluation uses activity F1, miss detection rate, false alarm rate, azimuth MAE, distance MAE, angular-velocity error, trajectory jitter, and track continuity. These metrics jointly measure detection reliability, spatial accuracy, distance estimation, temporal smoothness, and tracking stability.
+
+\section{Results and Discussion}
+
+\subsection{Main Ablation Results}
+This section compares the five core ablation systems. The expected analysis should isolate the effect of adaptive front-end control, state feedback, and learnable binaural coupling. The full BiEAR-Track model should be discussed in terms of both spatial accuracy and trajectory stability.
+\begin{table*}[t]
+\centering
+\caption{Main ablation results on the BiMS-2mix moving-speaker tracking dataset. Results are reported on three test subsets. Best results are shown in bold.}
+\label{tab:ch7_main_ablation_compact}
+\scriptsize
+\setlength{\tabcolsep}{8pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{0.88\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model}
+& \textbf{Active F1} $\uparrow$
+& \textbf{MDR} $\downarrow$
+& \textbf{FAR} $\downarrow$
+& \makecell{\textbf{Az.}\\\textbf{MAE} $\downarrow$}
+& \makecell{\textbf{Dist.}\\\textbf{MAE} $\downarrow$} \\
+\midrule
+
+\multicolumn{6}{c}{\textbf{Unseen HRTF Subjects}} \\
+\midrule
+Fixed-FE             &  &  &  &  &  \\
+Adaptive-FE-E        &  &  &  &  &  \\
+Adaptive-FE-S        &  &  &  &  &  \\
+Adaptive-FE-BC       &  &  &  &  &  \\
+\textbf{BiEAR-Track} &  &  &  &  &  \\
+\midrule
+
+\multicolumn{6}{c}{\textbf{Unseen Speakers}} \\
+\midrule
+Fixed-FE             &  &  &  &  &  \\
+Adaptive-FE-E        &  &  &  &  &  \\
+Adaptive-FE-S        &  &  &  &  &  \\
+Adaptive-FE-BC       &  &  &  &  &  \\
+\textbf{BiEAR-Track} &  &  &  &  &  \\
+\midrule
+
+\multicolumn{6}{c}{\textbf{Unseen Rooms}} \\
+\midrule
+Fixed-FE             &  &  &  &  &  \\
+Adaptive-FE-E        &  &  &  &  &  \\
+Adaptive-FE-S        &  &  &  &  &  \\
+Adaptive-FE-BC       &  &  &  &  &  \\
+\textbf{BiEAR-Track} &  &  &  &  &  \\
+
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Effect of Stage-2 closed-loop fine-tuning for state-aware models.}
+\label{tab:ch7_stage2}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} 
+& \textbf{Training} 
+& \textbf{MDR}$\downarrow$ 
+& \textbf{FAR}$\downarrow$ 
+& \textbf{Az. MAE}$\downarrow$ 
+& \textbf{Dist. MAE}$\downarrow$ \\
+\midrule
+Adaptive-FE-State & Stage 1 only       &  &  &  &  \\
+Adaptive-FE-State & Stage 1 + Stage 2  &  &  &  &  \\
+BiEAR-Track       & Stage 1 only       &  &  &  &  \\
+BiEAR-Track       & Stage 1 + Stage 2  &  &  &  &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Comparison with external moving-speaker localisation baselines.}
+\label{tab:ch7_external_baselines}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccccc}
+\toprule
+\multirow{2}{*}{\textbf{Model}}
+& \multirow{2}{*}{\textbf{Params}}
+& \multicolumn{3}{c}{\textbf{Unseen HRTF}}
+& \multicolumn{3}{c}{\textbf{Unseen Speakers}}
+& \multicolumn{3}{c}{\textbf{Unseen Rooms}} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(l){9-11}
+& 
+& \textbf{MDR}$\downarrow$ & \textbf{FAR}$\downarrow$ & \textbf{Az. MAE}$\downarrow$
+& \textbf{MDR}$\downarrow$ & \textbf{FAR}$\downarrow$ & \textbf{Az. MAE}$\downarrow$
+& \textbf{MDR}$\downarrow$ & \textbf{FAR}$\downarrow$ & \textbf{Az. MAE}$\downarrow$ \\
+\midrule
+GCC-PHAT + Kalman & -- &  &  &  &  &  &  &  &  &  \\
+SELD-CRNN &  &  &  &  &  &  &  &  &  &  \\
+IPDNet-Binaural &  &  &  &  &  &  &  &  &  &  \\
+BiEAR-style &  &  &  &  &  &  &  &  &  &  \\
+\textbf{BiEAR-Track} &  &  &  &  &  &  &  &  &  &  \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+% \begin{table*}[t]
+% \centering
+% \caption{Main ablation results on BiMS moving-speaker tracking. Best results are shown in bold.}
+% \label{tab:ch7_main_ablation}
+% \scriptsize
+% \setlength{\tabcolsep}{3.5pt} 
+% \renewcommand{\arraystretch}{1.18} 
+% \resizebox{\textwidth}{!}{% 
+% \begin{tabular}{lcccccccc} 
+% \toprule 
+% \textbf{Model} 
+% & \makecell{\textbf{Energy-}\\\textbf{aware}} 
+% & \makecell{\textbf{State-}\\\textbf{aware}} 
+% & \makecell{\textbf{Binaural}\\\textbf{Coupling}} 
+% & \textbf{F1} $\uparrow$ 
+% & \textbf{MDR} $\downarrow$ 
+% & \textbf{FAR} $\downarrow$ 
+% & \makecell{\textbf{Az.}\\\textbf{MAE} $\downarrow$} 
+% & \makecell{\textbf{Dist.}\\\textbf{MAE} $\downarrow$} \\
+% \midrule
+% Fixed-FE     & --         & --         & --         &  &  &  &  &  \\
+% Adaptive-FE-Energy          & \checkmark & --         & --         &  &  &  &  &  \\
+% Adaptive-FE-State    & \checkmark & \checkmark & --         &  &  &  &  &  \\
+% Adaptive-FE-State-BC       & \checkmark & --         & \checkmark &  &  &  &  &  \\
+% \textbf{BiEAR-Track}     & \checkmark & \checkmark & \checkmark &  &  &  &  &  \\
+% \bottomrule
+% \end{tabular}%
+% }
+% \end{table*}
+\subsection{Comparison with External Baselines}
+This section compares BiEAR-Track with fixed-front-end neural baselines and classical tracking methods. The aim is to show that BiEAR-Track is competitive with strong localisation architectures while providing a more interpretable adaptive front-end.
+
+\subsection{Effect of Closed-Loop Training}
+This section analyses the teacher-forcing schedule and open-loop versus closed-loop training. The main point is to show that closed-loop fine-tuning improves trajectory stability and reduces jitter under moving-source conditions.
+
+\subsection{Test Under the Real-world Data}
+
+\subsection{Robustness under Motion and Acoustic Mismatch}
+This section reports performance under different motion speeds, noise levels, reverberation conditions, and interference settings. The key expected pattern is that fixed-front-end baselines degrade more sharply, while BiEAR-Track degrades more gracefully because its front-end control is conditioned on both sensory evidence and tracking state.
+
+\subsection{Interpretability of the Learned Control Policies}
+This section analyses representative tracking examples using trajectory plots, coupling-gate heat maps, Q-control maps, and signed ear-dominance maps. These visualisations should show whether the controller sharpens or relaxes frequency selectivity in response to target motion, source side, confidence, or acoustic uncertainty.
+
+\section{Summary}
+This chapter addressed Research Question~2 by extending adaptive binaural front-end modelling to moving-speaker tracking. The proposed BiEAR-Track framework reformulated binaural front-end adaptation as a state-aware closed-loop control problem, where previous tracking estimates guide subsequent auditory feature formation. By combining adaptive Q-factor modulation, learnable binaural coupling, and IPDNet-inspired temporal-spatial modelling, the framework extends the thesis from static binaural cue stabilisation to dynamic auditory tracking. The chapter therefore completes the binaural adaptive-hearing thread of this thesis before the focus shifts in Chapter~\ref{c:tc6} to acoustic environment modelling.

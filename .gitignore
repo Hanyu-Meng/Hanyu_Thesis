@@ -1,0 +1,35 @@
+## LaTeX build files
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.ilg
+*.ind
+*.idx
+*.lof
+*.log
+*.lot
+*.nlo
+*.nls
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+## Generated helper files
+*.acn
+*.acr
+*.alg
+*.glg
+*.glo
+*.gls
+
+## macOS
+.DS_Store
+
+## Optional editor files
+*.swp
+*.swo
+

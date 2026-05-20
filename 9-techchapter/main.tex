@@ -1,0 +1,608 @@
+\chapter[Spectro-Spatial Representation for Acoustic Context Estimation]{Spectro-Spatial Representation for Acoustic Context Estimation} \label{c:tc6} 
+
+\section{Introduction}\label{ch9_sec:intro}
+The previous chapters so far have progressed from monaural adaptive front-end modelling to binaural selective and adaptive spatial hearing. Chapters~\ref{c:tc1} and~\ref{c:tc2} investigated adaptive front-end mechanisms for robust audio classification, while Chapters~\ref{c:tc3}--\ref{c:tc5} extended the thesis to target speaker extraction, multi-speaker localisation and distance estimation, and moving-speaker tracking. These chapters are mainly source-centred: they process, extract, localise, or track sound objects under challenging acoustic conditions. This chapter completes the thesis trajectory by shifting the focus from the sound source to the acoustic environment in which the source is recorded. It addresses \textbf{Research Question 3} in Section~\ref{ch1:thesis_objective} by investigating whether acoustic context can be represented and estimated as a unified spatial description of the recording environment.
+
+In this thesis, acoustic context denotes parameters that describe reverberation-related room acoustics, room geometry, and the orientation of the speech source relative to the receiver. The physical meanings of the acoustic parameters considered in this chapter, including DRR, $T_{30}$, $C_{50}$, room volume, and source orientation, have been reviewed in Chapter~\ref{c:literature}, Section~\ref{lit:acoustic_parameters}. Therefore, this chapter does not repeat their definitions, but instead uses them as estimation targets for spatial speech recordings. Such context estimates can provide useful side information for speech dereverberation~\cite{dereverb}, speech enhancement~\cite{speech_enhancement,covariance_SE}, robust automatic speech recognition~\cite{robust_asr}, and immersive audio rendering for augmented and virtual reality~\cite{ar2,ar_vr}.
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.9\columnwidth]{9-techchapter/Images/TASLP_2025_1.png} 
+\caption{The problem context of this chapter.}
+\label{intro_figure}
+\end{figure}
+The motivation for this chapter follows from the limitations identified in Chapter~\ref{c:literature}, particularly Sections~\ref{lit:acoustic_single}--\ref{lit:acoustic_spatial} and Section~\ref{lit:challenges}. Many blind acoustic context estimation systems are based on single-channel speech and are designed either for a single parameter or for frequency-averaged prediction~\cite{ace,blind_t60_cnn,auditory_inspired_acoustic,crnn_1,blstm_mask,joint_est_1}. This formulation is restrictive in two respects. First, reverberation-related quantities such as the direct-to-reverberant ratio (DRR), reverberation time, and clarity are inherently frequency dependent because room surfaces absorb and reflect sound differently across frequency bands. Second, monaural recordings collapse inter-channel spatial structure, which is informative for room geometry, source orientation, and the organisation of the sound field. These limitations motivate a spatial representation that can jointly preserve time--frequency speech structure and inter-channel spatial relationships.
+
+First-order Ambisonics (FOA) is well suited to this objective because it provides a compact four-channel representation of a three-dimensional sound field. The four FOA channels, conventionally denoted W, X, Y, and Z, encode an omnidirectional pressure component together with three directional components. Figure~\ref{intro_figure} illustrates the setting considered in this chapter: a single speech source is captured by a FOA microphone in a room, and the model estimates multiple acoustic context attributes from the resulting spatial recording. FOA has been widely used for direction-of-arrival estimation~\cite{doa_dnn_foa,hoa_doa_dnn,dcase19overiew}; however, its use for broader room-acoustic and geometric context estimation remains less developed. Existing FOA representations for sound event localisation and detection, such as Spatial Cue-Augmented Log-Spectrogram features and inter-channel phase features~\cite{salsa,salsa_lite,ipd}, show that spatial phase and energy cues are informative for downstream inference, but they are not specifically designed for unified acoustic context estimation.
+
+This chapter presents the Spectro-Spatial Covariance Vector (SSCV) as a spectro-spatial representation for FOA speech recordings. The central idea is to describe each recording through covariance structure across time, frequency, and channels. Building on covariance-based spatial analysis~\cite{cov_feature,covariance_SE}, SSCV encodes spectral power together with inter-channel intensity and phase-related covariance information.  In this way, the representation summarises the acoustic scene using both spectrogram-based information and spatial/directivity information captured by inter-channel covariance.
+
+The framework is developed in two stages. Firstly, SSCV is used for blind sub-band estimation of DRR, $T_{30}$, and $C_{50}$ across 10 frequency bands, addressing the need for frequency-dependent acoustic parameter estimation from spatial audio. Second, the same framework is extended to broader acoustic context estimation, including room volume and source orientation. The chapter further evaluates robustness under pink and babble noise and analyses the contribution of individual SSCV components. CNN, CRNN, and Conv3D-based back-ends are compared to examine how different temporal, spectral, and spatial modelling choices affect the estimation of different acoustic context targets. The source code used to reproduce the experiments in this chapter is available at \footnote{\href{https://github.com/Hanyu-Meng/FOA_Acoustic_Contexts_Estimation}{\textcolor{magenta}{https://github.com/Hanyu-Meng/FOA\_Acoustic\_Contexts\_Estimation}}.}
+
+The contributions of this chapter are as follows:
+\begin{enumerate}[label=(\roman*)]
+    \item It introduces SSCV as a FOA-specific spectro-spatial representation that combines time--frequency power information with inter-channel intensity and phase-related covariance structure.
+    \item It evaluates SSCV for blind estimation of frequency-dependent DRR, $T_{30}$, and $C_{50}$, extending acoustic parameter estimation from monaural settings to FOA speech recordings.
+    \item It extends the same framework to room volume and source orientation estimation, demonstrating that SSCV can support broader acoustic context modelling beyond reverberation-related parameters.
+    \item It compares CNN, CRNN, and Conv3D-based back-ends, including the FOA-Conv3D architecture, to analyse the trade-off between temporal modelling, spatial modelling, and task-specific performance.
+    \item It evaluates robustness under pink and babble noise and performs component-wise ablation studies to clarify the roles of spectral power, inter-channel intensity, inter-channel phase, and vectorisation components in SSCV.
+\end{enumerate}
+
+\section{Spectro-Spatial Covariance Features} \label{featrue}
+\subsection{First Order Ambisonic (FOA)}
+In this chapter, we consider the B-format FOA signal, which contains spherical harmonics (SH) basis function components up to the first-order. This results in four virtual microphone signals corresponding to an omnidirectional receiver (W channel) and three orthogonal dipoles (X, Y, Z channels).
+The X, Y, and Z channels can be interpreted as virtual polarized bidirectional microphones. Alternatively, the FOA signal can be viewed as the output of panning with a steering vector applied to the W-channel signal, enabling the recording of the azimuth ($\theta$) and elevation ($\phi$) of a sound source emitting a plane wave.
+
+In an anechoic environment and the short-time Fourier transform (STFT) domain, the FOA signal for a single source at ($\theta$, $\phi$) can be expressed as a function of the sound pressure at the recording point, $p(t,f)$, as follows~\cite{doa_dnn_foa}:
+\begin{equation}
+\begin{bmatrix}
+W(t, f) \\
+X(t, f) \\
+Y(t, f) \\
+Z(t, f)
+\end{bmatrix}
+=
+\begin{bmatrix}
+1 \\
+\sqrt{3} \cos\theta \cos\phi \\
+\sqrt{3} \sin\theta \cos\phi \\
+\sqrt{3} \sin\phi
+\end{bmatrix}
+p(t, f).
+\label{foa_equ}
+\end{equation}
+
+From \eqref{foa_equ}, it is evident that the W channel primarily encodes the spectro-temporal information of the signal, while the X, Y, and Z channels capture spatial attributes such as directionality.
+
+In complex sound fields involving multiple sources and reverberation, reflections inevitably occur. Consequently, the sound pressure field $p(t)$ can no longer be modeled as a single plane wave propagating from one direction, but rather as a superposition of multiple wavefronts. In this case, the FOA signals represent a mixture of several directional components and can no longer be expressed as a simple function of a single impinging sound wave. Therefore, the relationship in Eq.\eqref{foa_equ} no longer holds. Advanced spatial analysis or decomposition techniques are required to recover the underlying spatial information~\cite{pezzoli2024spherical,fahim2020}.
+
+\subsection{Spectro-Spatial Covariance Vector (SSCV)} \label{sscv_explain}
+The effective representation of multi-channel speech recordings has been extensively studied in tasks like target speaker extraction~\cite{meng24b_interspeech} and room volume estimation~\cite{cnn_encoder}. Prior research highlights the importance of incorporating time-frequency power distribution and inter-channel differences for robust performance. To address this need in FOA signals, we developed the SSCV feature, designed to encode both time-frequency power distribution and inter-channel correlation, including phase differences. This dual capability provides a comprehensive representation of spatial audio, crucial for acoustic parameter estimation. The extraction process, depicted in Fig.~\ref{sscv}, involves three stages: banded covariance computation, smoothing, and vectorization.
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.95\columnwidth]{9-techchapter/Images/SSCV_extraction.png} 
+% \caption{Estimating sub-band acoustic parameters from FOA recordings by a unified model}
+\caption{The process of SSCV feature extraction}
+\label{sscv}
+\end{figure}
+\subsubsection{Banded Covariance}
+Given an $M$-channel FOA signal \(\mathbf{x} = [x_1(t), x_2(t), \ldots , x_M(t)]\), where \(t=1, \ldots, N\), we aim to extract a covariance-based feature inspired from~\cite{cov_feature} that encapsulates the spatial characteristics of the sound field across time and frequency. We start by dividing the signals into windows of \(L\) samples with a hop size of \(H\), i.e.
+\begin{equation}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+ x_{i,n} =  x_i[nH:nH+L-1], \quad n \in \mathbb{N},
+\end{equation}
+where \(n\) is the frame index. Each frame is then transformed to the frequency domain using a Discrete Fourier Transform (DFT),
+\begin{equation}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+\mathbf{X}(n,f) = [\text{DFT}(x_{1,n}), \hdots, \text{DFT}(x_{M,n})]^T,
+\end{equation}
+where \(f\) refers to the DFT bin of the transformed data. We then compute a banded covariance matrix for each frame using a mel-filterbank to group the DFT bins into mel-scale bands. The banding operation can be expressed as
+\begin{equation}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+\text{Cov}_{\mathbf{x}}(n,b) = \frac{1}{|\mathcal{B}_b|} \sum_{f' \in \mathcal{B}_b} W_b(f')\cdot \mathbf{X}(n,f') \cdot \mathbf{X}(n,f')^H,
+\end{equation}
+where \(b\) is the band index for the mel-filterbank, $W_b(f')$ is the filter weight at band $b$ and DFT bin $f'$, and $\mathcal{B}_b$ is the set of DFT bin indices included in the \(b\)-th band. We operate on the assumption that $\sum_{f'}W_b(f')=1$.
+\subsubsection{Smoothing}
+We apply a one-pole smoothing filter to the banded covariance data, expressed via
+\begin{equation}
+    \text{Cov}'_{\mathbf{x}}(n,b) = (1 - \alpha) \cdot \text{Cov}_{\mathbf{x}}(n,b) + \alpha \cdot \text{Cov}'_{\mathbf{x}}(n-1,b),
+\end{equation}
+where \(\alpha\) is a learnable smoothing factor, constrained between 0 and 1, and jointly optimized with the back-end, allowing the system to adaptively determine the optimal level of temporal smoothing for each band. Empirically, across tasks the learned smoothing coefficient in the lowest frequency band consistently converged near \(\alpha \approx 0.9\) and declined with frequency, reaching \(\alpha \approx 3 \times 10^{-3}\) in the highest band, indicating a preference for stronger temporal averaging at low frequencies and minimal smoothing at high frequencies.
+\subsubsection{Vectorization}
+For each sub-band and frame, the resulting smoothed covariances are complex-valued \(M \times M\) Hermitian matrices. The diagonal elements give the energy of each channel, while off-diagonal conjugate pairs encode correlation and (average) phase differences between channels. The final step in extracting the SSCV involves vectorizing these matrices into real-valued vectors with \(M^2\) elements. 
+% lossless, M number of othonormal bases, F has to be real DFT matrix
+
+We first construct an initial column vector $\mathcal{C}_{n,b}$ by sorting the diagonal and off-diagonal elements of the smoothed covariance \(\text{Cov}'_{\mathbf{x}}(n,b)\). The diagonal entries are placed in order in the first \(M\) elements of $\mathcal{C}_{n,b}$, while the remaining \(M \cdot (M-1)\) elements contain the \(\frac{M \cdot (M-1)}{2}\) unique conjugate pairs, where ordering of the pairs can be arbitrary.
+
+% For each pair of complex conjugate elements, we apply a unitary transformation using a real DFT matrix with size of $M\times M$[ref]. 
+$\mathcal{C}_{n,b}$ is then converted to a real-valued vector, $\mathcal{R}_{n,b}$, by transforming the diagonal entries and off-diagonal pairs separately. For the diagonal entries, we apply a real DFT matrix \(\mathbf{F}\) of size \(M \times M\)~\cite{real_DFT}, such that $\mathcal{R}_{n,b}[1:M] = \mathbf{F} \mathcal{C}_{n,b}[1:M]$. The general expression of the elements in $\mathbf{F}$ in $i^{th}$ row and $k^{th}$ column can be expressed as
+\begin{equation}
+F_{i,k} =
+\begin{cases}
+\sqrt{\frac{1}{M}} & \text{when} \, i = 1 \\
+\frac{(-1)^j}{\sqrt{M}} & \text{when} \, i = M, \, \text{even} \\
+-\sqrt{\frac{2}{M}} \cos\left(\frac{\pi (k - 1) i}{M}\right) & \text{when} \, 1 < i < M, \, i \, \text{even} \\
+\sqrt{\frac{2}{M}} \sin\left(\frac{\pi (k - 1) (i - 1)}{M}\right) & \text{when} \, 1 < i, \, i \, \text{odd}
+\end{cases}
+\label{general_eqn}
+\end{equation}
+where $i = 1,\dots,M$. This transformation make the first element as the average power spectrogram of all channels.
+
+For each subsequent pair of off-diagonal entries, we apply the transformation,
+\begin{equation}
+    \mathcal{R}_{n,b}[i:i+1] = \begin{bmatrix} 1/\sqrt{2} & 1/\sqrt{2} \\ -i/\sqrt{2} & i/\sqrt{2} \end{bmatrix} \mathcal{C}_{n,b}[i:i+1]
+\label{vectorization_spatial}
+\end{equation}
+where $i = M+1,M+3,\hdots,M^2-1$. This transformation decouples the real and imaginary parts of each conjugate pair.
+
+Finally, we take the logarithm of the first element and normalize the entire vector by this first element. The SSCV for the \(n\)-th frame and \(b\)-th band is given by:
+\begin{equation}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+    \text{SSCV}(n,b) = \left[ \log(\mathcal{R}_{n,b}[0]), \frac{\mathcal{R}_{n,b}[1]}{\mathcal{R}_{n,b}[0]}, \ldots, \frac{\mathcal{R}_{n,b}[M^2-1]}{\mathcal{R}_{n,b}[0]} \right].
+\end{equation}
+
+\begin{figure*}[!ht]
+\centering
+\begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.76\textwidth]{9-techchapter/Images/FOA_CNN.png}
+    \caption{FOA-CNN Model}
+    \label{fig:network_a}
+\end{subfigure}
+% \vspace{2mm}
+\begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.76\textwidth]{9-techchapter/Images/FOA_CRNN.png}
+    \caption{FOA-CRNN Model}
+    \label{fig:network_b}
+\end{subfigure}
+% \vspace{2mm}
+\begin{subfigure}{\textwidth}
+    \centering
+    \includegraphics[width=0.76\textwidth]{9-techchapter/Images/FOA_Conv3D.png}
+    \caption{FOA-Conv3D Model}
+    \label{fig:network_c}
+\end{subfigure}
+\caption{An overview of the FOA-based network structures applied in this chapter (K: kernel size, D: dilation size).}
+\label{fig:model_overview}
+\end{figure*}
+\section{Acoustic Context Estimators} \label{sec:backend}
+The computed features are fed to a back-end model. The back-end model consists of two components: a feature encoder and a MLP. The encoder maps the features to a compact representation, referred to as the room embedding~\cite{reverb_fingerprint}. We evaluate three encoder variants: CNN, CRNN, and 3D CNN, as shown in Fig.~\ref{fig:model_overview}. The MLP then takes the room embedding and predicts the acoustic context parameters.
+
+\subsection{CNN based Model}
+CNN-based architectures have been widely adopted in recent room acoustic parameter estimation tasks~\cite{cnn_encoder}. In this study, we extend these architectures to FOA and single-channel inputs, introducing the FOA-CNN model (Fig.~\ref{fig:network_a}) and Single-CNN model for comparison. \renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\footnote[1]{We reference the code from the original work for the CNN-based model implementation:\href{https://github.com/prerak23/RoomParamEstim}{\textcolor{magenta}{https://github.com/prerak23/RoomParamEstim}}.}
+
+\textbf{FOA-CNN}:  
+The FOA-CNN model is inspired by the design in~\cite{cnn_encoder}, which originally targeted binaural signals for frequency-varying acoustic parameter estimation. We adapted this model for FOA signals by incorporating two processing branches: spectral and spatial blocks. In the spectral block, the input is the spectrogram of the W-channel audio, while the spatial block processes the SSCV.  
+
+The spectral block consists of three 1D separable convolutional layers with progressively decreasing dilation factors (4, 2, and 1) along the frequency axis. Each convolutional layer uses a kernel size of 11 and is followed by ReLU activation and layer normalization~\cite{layer_norm}. The spatial block comprises a single 1D convolutional layer with a dilation factor of 1, based on the design in~\cite{cnn_encoder}. Unlike the original work, which used interaural level and phase differences (ILD and IPD) from binaural signals, we replace these inputs with SSCV, tailored for FOA data as shown in Fig.~\ref{fig:network_a}.
+
+\textbf{Single-CNN}:  
+To provide a baseline, we implemented the Single-CNN model, which simplifies the FOA-CNN by removing the SSCV extraction and the spatial block. This model processes only the W-channel spectrogram to extract room embeddings, enabling a direct comparison with FOA-CNN.
+% \vspace{-2mm}
+\subsection{CRNN based Model}
+The CRNN architecture is widely used in room parameter estimation tasks, particularly for models with single-channel input. It has also demonstrated excellent performance in DoA estimation tasks using FOA recordings~\cite{doa_dnn_foa}. Building on these existing works, we adopt the CRNN architecture in this study, introducing the FOA-CRNN (Fig.~\ref{fig:network_b}) and Single-CRNN models.  
+
+\textbf{Single-CRNN}:  
+The Single-CRNN model is based on the state-of-the-art unified acoustic parameter estimation model described in~\cite{crnn_1}. In our implementation, we retain the same configuration as the original model, using 20 MFCCs derived from the W-channel signal as input features. The 2D convolutional layers operate along both the time and frequency dimensions of the MFCCs, enabling effective feature extraction from the input.  
+
+\textbf{FOA-CRNN}:  
+We extend the CRNN architecture to FOA data by introducing the FOA-CRNN model. Here, we replace the MFCC input features with SSCV. Unlike the Single-CRNN model, all Conv2D layers in FOA-CRNN process only the time and frequency dimensions of the SSCV, while the FOA spatial channels (16) are unchanged through the CRNN. Before the recurrent stage, we flatten the spatial–frequency dimension per frame so the GRU processes sequences along time.
+
+As illustrated in Fig.~\ref{fig:network_b}, the FOA-CRNN employs four $3\times3$ Conv2D blocks, each followed by max-pooling, ELU, and dropout. The first two blocks increase the channel depth to 64 and 128 feature maps, respectively. The last two keep the channel count unchanged. Finally, we apply two GRU layers: one bidirectional, one unidirectional, 32 units each along the time dimension.
+
+\subsection{Conv3D based Model}
+\textbf{FOA-Conv3D}:  
+We propose a novel FOA-Conv3D architecture (Fig.~\ref{fig:network_c}) inspired by the work in~\cite{spatial_librispeech}, which is specifically designed for FOA inputs with higher-dimensional features. The FOA-Conv3D model takes SSCV as input and processes it through four Conv3D blocks with progressively increasing output channels: 32, 64, 128, and 256. Each Conv3D block comprises two 3D convolutional layers (kernel size \(1\times3\times3\)), each convolutional layer followed by a ReLU nonlinearity. 
+
+The 3D convolutional layers are designed to capture inter-channel power and phase differences effectively. In each block, the first 3D convolution increases the number of feature maps along the spatial channel axis, whereas the second keeps the channel count fixed and refines the representation. Each block ends with a 3D max-pooling layer with a \(1\times2\times2\) kernel that reduces the time and frequency resolutions while leaving the spatial axis length unchanged.
+
+\subsection{MLP Regressor}
+The encoded outputs from all encoders are flattened and passed through an MLP consisting of three FC layers to estimate acoustic parameters for 10 sub-bands. For the CNN and CRNN-based models, we follow the original papers' settings for the output dimensions of each FC layer~\cite{cnn_encoder,crnn_1}. For the proposed Conv3D-based network, the FC layers are configured with output dimensions of 512, 256, and 10, respectively, with batch normalization applied after each layer.
+% \vspace{-4mm}
+\section{Experimental Setup} \label{ch9_sec:experiments}
+\subsection{Data} \label{data}
+We used the Spatial Librispeech-Lite dataset~\cite{spatial_librispeech} for our experiments. Since no official validation set is provided, we randomly sampled 1,000 utterances from the training set, resulting in 16,195 training, 1,000 validation, and 9,901 test utterances. All utterances were either trimmed or padded to a duration of 4 seconds, with a 16 kHz sampling rate. The set contains the simulated FOA recordings by convolving the synthetic room impulse responses (RIRs) with randomly assigned LibriSpeech samples. The training set includes FOA recordings in 8,952 simulated rooms, and there are 4,970 rooms for the test set. There are 20 geometrical configurations for each room, and the sound sources are randomly assigned to each combination of room and geometrical configuration as illustrated in~\cite{spatial_librispeech}. 
+
+The dataset provides acoustic parameter labels in third-octave bands derived from RIRs, the room volume in $m^3$, and the sound source azimuth and elevation. Fig.~\ref{fig:drr_data}, \ref{fig:t60_data}, and \ref{fig:c50_data} show the distributions of the mean and variance values of the room parameters considered during training, validation, and testing. Room parameters below 1 kHz were excluded to reduce the potential effects of room modes and ensure that the source speech signals contained sufficient energy in the frequency bands of interest. Therefore, we focused on DRR, $T_{30}$, and $C_{50}$ within the frequency range of 1 kHz to the Nyquist frequency (8 kHz), which includes 10 sub-bands (\{1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8\} kHz). Fig.~\ref{fig:room_data} shows the histogram of room volumes in $\log_{10}(m^3)$, and Fig.~\ref{fig:room_ori} presents the distribution of sound source orientation scores.
+
+We also prepared training and test data for the robustness test, three different SNRs intervals: $[0,5)$, $[5,10)$, $[10,15)$ dB are used for noisy environments testing and SNR = $\infty$ dB denotes the noise-free condition. During training, we ensured that the training set was balanced, with each of the three SNR intervals and the clean data occupying equal proportions. Two types of noise signals are chosen: pink noise (PN), which exhibits similar noise energy in each frequency band of the human auditory perceptual scale, and babble noise (BN). All noises were rendered as diffuse FOA using a plane-wave diffuser. Pink noise was synthesized by summing many direction-randomized, decorrelated components, yielding diffuse-field statistics with balanced FOA channel power and near-zero inter-channel correlation. Babble noise originated from a monaural cafeteria recording and was spatialized with the same diffuser. A single global gain was applied to meet the target FOA-level SNR.
+
+
+% \begin{figure*}[!htbp]
+% \centering
+%   \begin{minipage}{0.34\textwidth}
+%     \centering
+%     \subfigure[DRR values over frequencies]{
+%       \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_DRR.png}\label{fig:drr_data}}
+%       % \hfill
+%   \end{minipage}%
+%   \begin{minipage}{0.34\textwidth}
+%     \centering
+%     \subfigure[$T_{30}$ values over frequencies]{
+%       \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_T30.png}\label{fig:t60_data}}
+%       % \hfill
+%     \end{minipage}%
+%   \begin{minipage}{0.34\textwidth}
+%     \centering
+%     \subfigure[$C_{50}$ values over frequencies]{
+%       \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_C50.png}\label{fig:c50_data}}
+%       % \hfill
+%   \end{minipage}
+%   \begin{minipage}{0.4\textwidth}
+%     \centering
+%     \subfigure[Room volume distribution]{
+%       \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_room.png}\label{fig:room_data}}
+%       \hfill
+%   \end{minipage}
+%   \begin{minipage}{0.4\textwidth}
+%     \centering
+%     \subfigure[Sound source orientation distribution]{
+%       \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_orientation.png}\label{fig:room_ori}}
+%       \hfill
+%   \end{minipage}
+%   \centering
+%   \caption{Distributions of acoustic-context labels across the training, validation, and test sets. In panels (a)--(c), the solid curve denotes the mean across samples, and the colored band indicates $\pm 1$ standard deviation.} % We use a logarithmic frequency scale for better readability.
+%   \label{fig:acoustic_parameters}
+% \end{figure*}
+
+\begin{figure*}[!htbp]
+\centering
+
+\begin{subfigure}{0.32\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_DRR_new.png}
+    \caption{DRR values over frequencies}
+    \label{fig:drr_data}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.32\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_T30_new.png}
+    \caption{$T_{30}$ values over frequencies}
+    \label{fig:t60_data}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.32\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_C50_new.png}
+    \caption{$C_{50}$ values over frequencies}
+    \label{fig:c50_data}
+\end{subfigure}
+
+\begin{subfigure}{0.40\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_room.png}
+    \caption{Room volume distribution}
+    \label{fig:room_data}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.40\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_orientation_new.png}
+    \caption{Sound source orientation distribution}
+    \label{fig:room_ori}
+\end{subfigure}
+
+\caption{Distributions of acoustic-context labels across the training, validation, and test sets. Panel (a)–(c) show the frequency-dependent distributions of DRR, $T_{30}$, and $C_{50}$, where the curves denote the mean values and the error bars indicate $\pm 1$ standard deviation across samples. The validation set is sampled from the training set, so they exhibit very similar distributions. Panels (d) and (e) show the histograms of room volume and sound source orientation score, respectively.}
+\label{fig:acoustic_parameters}
+\end{figure*}
+
+% \vspace{-3mm}
+\subsection{Implementation Details}
+As outlined in Section~\ref{sec:backend}, five model architectures were evaluated: three FOA-based models (FOA-CNN, FOA-CRNN, and FOA-Conv3D) and two single-channel baseline models (Single-CNN and Single-CRNN). For the Single-CRNN model, we used 20 Mel Frequency Cepstral Coefficients (MFCCs) derived from the W-channel of the FOA signal as inputs. These were computed with a frame size of 25 ms and a hop size of 10 ms, consistent with the original study~\cite{crnn_1}. Similarly, for Single-CNN and the spectral block of FOA-CNN, spectrograms were generated using the STFT with 96ms Hann windows and 50$\%$ overlap~\cite{cnn_encoder}.
+
+For models utilizing SSCV, we aligned the segmentation and windowing length to 47.5 ms to match the time resolution of the STFT used in the spectral block of FOA-CNN. The SSCV frequency banding was configured with 52 triangular filters based on the Mel-scale. In the smoothing stage, we initialized the learnable smoothing factor $\alpha$ to 0.9. The same SSCV settings were applied to the FOA-CRNN and FOA-Conv3D models to ensure fair comparisons.
+
+All models were trained with the Adam optimizer~\cite{Adam} using an initial learning rate of $10^{-3}$. The learning rate was halved whenever the validation loss failed to improve for 5 consecutive epochs, and early stopping was applied with a patience of 10 epochs. Training was capped at 100 epochs; in practice, all runs converged and stopped early well before this limit. The batch size was set to 128. For regularisation, a dropout rate of $20\%$ was applied after each convolutional block, and a dropout rate of $50\%$ was applied after each fully connected layer in the MLP. Separate models are trained for each acoustic parameter instead of a single joint model for all targets.
+
+Optimization was performed using the mean squared error (MSE) loss across all $K$ utterances, defined as:
+\begin{equation}
+\mathcal{L}_{\text{obj}} = \frac{1}{K}\sum_{k=1}^{K} \left| y_{ref}(k) - \hat{y}_{pred}(k) \right|^2 
+\label{mse}
+\end{equation}
+where $y_{ref}(k)$ and $\hat{y}_{pred}(k)$ denote the reference and predicted values, respectively. For sub-band acoustic parameters, the loss was computed as the mean value across all sub-bands. Specifically for $T_{30}$ estimation, the logarithm of both the reference and predicted $T_{30}$ values was used in the MSE calculation, as psychoacoustic studies suggest that humans perceive $T_{30}$ logarithmically~\cite{log_rt60}.
+
+Each experiment was repeated three times, training and evaluating every model with a different random seed. For each run, the checkpoint with the lowest validation loss was retained via early stopping. We report the mean across the three independent runs. Training was completed in approximately 9 hours on a single NVIDIA RTX A6000 GPU.
+
+\subsection{Evaluation Metrics}
+Performance evaluation employed three primary metrics: Mean Absolute Error (MAE), Proportion of Variance (PoV), and Pearson Correlation Coefficient (PCC). MAE and PCC were included as they are widely used metrics in this task~\cite{berp,blstm_mask,crnn_1,phase_info}. Additionally, we introduced the PoV metric, as it effectively quantifies the extent to which the model captures the variability of the data~\cite{pov_book}. PoV is defined as:
+\begin{equation}
+\text{PoV} = \left( 1 - \frac{\text{SS}_{\text{residual}}}{\text{SS}_{\text{total}}} \right) \times 100\%
+\label{eq_pov}
+\end{equation}
+where $\text{SS}_{\text{residual}}$ represents the mean squared error (MSE) between the ground truth $y_i$ and the predicted value $\hat{y}_i$, and $\text{SS}_{\text{total}}$ quantifies the variation of the data relative to the mean value of the ground truth $\bar{y}$. For a total of $n$ estimations, these can be expressed as $\text{SS}_{\text{residual}} = \sum_{i=1}^{n} \left( y_i - \hat{y}_i \right)^2$ and $\text{SS}_{\text{total}} = \sum_{i=1}^{n} \left( y_i - \bar{y} \right)^2$, respectively.
+
+Unlike MAE, which measures the absolute deviation between the estimated and ground-truth values, the PoV measures how well the regression model explains the variability of the target relative to a mean baseline. A negative PoV indicates that the model fails to capture the underlying relationship and performs worse than simply predicting the ground-truth mean for all samples, whereas a positive PoV signifies that the model successfully learns meaningful mappings from the input audio to the target acoustic parameter. Therefore, PoV complements MAE by providing insight into the model’s generalization ability and its effectiveness in modeling the variance structure of the data.
+
+Furthermore, for room volume estimation, we also report the $\log_{10}$ MAE and the MeanMulti (MM), as these metrics are widely used in preliminary room volume estimation studies~\cite{phase_info,room_volume_2,room_volume_attention,wang2024attention}.
+
+\section{Results and Discussion} \label{ch9_sec:results}
+In this section, we report results obtained using synthetically generated FOA data. Although real-room RIR datasets such as the ACE Challenge~\cite{ace} are available, they do not provide matched FOA recordings and FOA RIRs required for computing the frequency-dependent parameters used in our framework. Converting the available EigenMike EM32 recordings in the ACE corpus to FOA introduces noticeable distortions, creating a mismatch with the clean FOA signals used during training. For this reason, we restrict our evaluation to FOA data synthesized from simulated RIRs in Spatial Librispeech~\cite{spatial_librispeech}.
+\subsection{Sub-band Acoustic Parameters Estimation Results} \label{acoustic_para_est}
+\begin{figure*}[!ht]
+\centering
+\includegraphics[width=0.9\textwidth]{9-techchapter/Images/legend.png}
+\vspace{1mm}
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/MAE_DRR_plot.png}
+    \caption{\scriptsize MAE for DRR Estimation}
+    \label{fig:drr_mae}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/MAE_T30_plot.png}
+    \caption{\scriptsize MAE for $T_{30}$ Estimation}
+    \label{fig:t60_mae}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/MAE_C50_plot.png}
+    \caption{\scriptsize MAE for $C_{50}$ Estimation}
+    \label{fig:c50_mae}
+\end{subfigure}
+
+\vspace{2mm}
+
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/POV_DRR_plot.png}
+    \caption{\scriptsize PoV for DRR Estimation}
+    \label{fig:drr_pov}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/POV_T30_plot.png}
+    \caption{\scriptsize PoV for $T_{30}$ Estimation}
+    \label{fig:t60_pov}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/POV_C50_plot.png}
+    \caption{\scriptsize PoV for $C_{50}$ Estimation}
+    \label{fig:c50_pov}
+\end{subfigure}
+
+\vspace{2mm}
+
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/PCC_DRR_plot.png}
+    \caption{\scriptsize PCC for DRR Estimation}
+    \label{fig:drr_pcc}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/PCC_T30_plot.png}
+    \caption{\scriptsize PCC for $T_{30}$ Estimation}
+    \label{fig:t60_pcc}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.325\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{9-techchapter/Images/PCC_C50_plot.png}
+    \caption{\scriptsize PCC for $C_{50}$ Estimation}
+    \label{fig:c50_pcc}
+\end{subfigure}
+
+\caption{\scriptsize Model performance metrics (MAE $\downarrow$, PoV $\uparrow$, PCC $\uparrow$; ordinate) for all three acoustic parameter estimation tasks (DRR, $T_{30}$, $C_{50}$) as a function of frequency (abscissa). Different curves represent different models (see legend). The number of parameters is listed below each model in the legend.}
+\label{fig:results}
+\end{figure*}
+
+We first evaluate the acoustic parameter estimation ability across 10 frequency bands of all 5 models involved in this chapter. The MAE, PoV, and PCC for each model and each parameter considered in this study are presented in Figure~\ref{fig:results}.
+
+\subsubsection{Benefit of adding spatial information}
+When comparing the single-channel and FOA versions of otherwise similar frameworks, such as the Single CNN and FOA-CNN, we observe a significant performance improvement across all frequency bands and all 3 performance metrics for FOA input. A similar, significant performance improvement is observed for the CRNN network. These improvements demonstrate the benefit of capturing spatial information for acoustic parameter estimation tasks. More importantly, it demonstrates the effectiveness of SSCV to describe such information from FOA audio captures, and subsequently allows the neural network to more accurately predict the room acoustic parameters.
+
+\subsubsection{Benefit of recurrent model structures}
+From the results presented in Fig.~\ref{fig:results}, it is evident that the CNN-encoder performs the worst compared to other model architectures under the same input configurations (Single or FOA). This result could be attributed to the average pooling operation after the embedding concatenation. Averaging across the time dimension eliminates crucial temporal information, which seems beneficial for accurate acoustic parameter estimation. We hypothesise that model structures that have access to spectral and temporal information, such as CRNN, are more capable of separating temporally-distinct events such as the direct sound, early reflections and late reverberation~\cite{temporal_infos_cnn}. 
+
+\subsubsection{PCC and PoV as evaluation metrics} \label{PCC_problem}
+In addition to model performance, comparing different evaluation metrics has provided valuable insights into the adoption of PoV as a robust alternative to the PCC for assessing acoustic parameter estimation. Our analysis of the single CNN encoder revealed that, although the model achieved relatively high PCC values (above 0.5) in some sub-bands, it also exhibited negative PoV values in certain cases. A negative PoV indicates that the model's predictions are worse than those of a simple mean estimator, which isn't captured by the PCC performance metric. Therefore, our findings suggest that PoV might serve as a more complete performance metric compared to PCC.
+
+Our proposed FOA-Conv3D back-end structures takes this approach one step further by encoding time, frequency and inter-channel information by means of employing multiple Conv3D blocks and SSCV features as input. With the exception of the PCC performance metric for DRR estimation, the FOA-Conv3D model outperforms all other models, indicating that learning information across three dimensions (temporal, spectral and spatial) and representing that information by means of the SSCV features is very effective in predicting acoustic room attributes from FOA microphone captures.
+
+\subsection{Room Volume Estimation Results}
+Furthermore, we extend the proposed models to broader acoustic context estimation, including room volume and source orientation. We trained all five models to estimate room volume, and the results are presented in Table~\ref{tab:room_volume_performance}. The FOA-Conv3D model performed poorly in this task, even underperforming compared to the Single-CNN model. However, the FOA-CRNN model, which also uses the SSCV as its input feature, achieved the best performance among all models. This indicates that when using the proposed SSCV for room geometry estimation, a CRNN back-end may be more suitable than a Conv3D-based approach.
+
+\setlength{\textfloatsep}{5pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{3pt} 
+\begin{table}[!ht]
+\centering
+\renewcommand{\arraystretch}{1.2}  
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{l|ccccc}
+\hline
+\textbf{Models} & \textbf{MAE ($m^3$, $\downarrow$)} & \textbf{$\log_{10}$MAE ($m^3$, $\downarrow$)} & \textbf{PoV (\%, $\uparrow$)} & \textbf{PCC ($\uparrow$)} & \textbf{MM ($\downarrow$)} \\ \hline
+Single-CNN~\cite{cnn_encoder}      & 74.955                             & 0.163                                               & -10.053                       & 0.024                      & 1.456                      \\
+Single-CRNN~\cite{crnn_1}     & 81.680                             & 0.175                                               & -12.900                       & 0.169                      & 1.497                      \\ 
+FOA-CNN (Proposed)         & 61.349                             & 0.136                                               & 31.760                        & 0.574                      & 1.354                      \\ 
+FOA-CRNN (Proposed)        & \textbf{56.575}                    & \textbf{0.120}                                      & \textbf{47.020}               & \textbf{0.708}             & \textbf{1.319}             \\ 
+FOA-Conv3D (Proposed)      & 75.088                             & 0.164                                               & -9.826                        & 0.289                      & 1.458                      \\ \hline
+\end{tabular}
+}
+\caption{Models' performance for room volume estimation task.}
+\label{tab:room_volume_performance}
+\end{table}
+
+The CRNN's recurrent structure effectively captures the temporal dependencies in the SSCV, which likely aids in estimating reflection times, which are key information for deriving room geometry. In contrast, the FOA-Conv3D model focuses on learning inter-channel covariance differences embedded in the spatial dimensions of the SSCV, which may introduce interference and hinder its ability to capture the room's reverberation patterns accurately. Based on this conclusion, we selected the CRNN as the back-end for the subsequent SSCV analysis experiments.
+\subsection{Sound Source Orientation Estimation Results}
+Finally, we evaluate the performance of orientation estimation across all five models. As summarized in Table~\ref{tab:orientation_model_performance}, the FOA-Conv3D model achieves the lowest MAE among all models, with comparable performance in PoV and PCC metrics to the CRNN model. This demonstrates the effectiveness of the SSCV approach in orientation estimation, as the Conv3D blocks effectively learn spatial information from the input data. Additionally, the results also highlight the importance of temporal information in accurately localizing sound sources.
+
+When comparing single-channel and FOA-based models, the Single-CNN model struggles to fit the data, resulting in an inability to compute the MAE. Furthermore, the Single-CRNN model exhibits a significant performance gap compared to the FOA-based models. These findings underscore the critical role of spatial audio information in accurately estimating the orientation of the sound source.
+\setlength{\textfloatsep}{5pt} 
+\setlength{\abovecaptionskip}{3pt} 
+\setlength{\belowcaptionskip}{3pt}
+\begin{table}[!ht]
+\centering
+\renewcommand{\arraystretch}{1.2}  
+\resizebox{0.68\columnwidth}{!}{%
+\begin{tabular}{l|ccc}
+\hline
+\textbf{Model}       & \textbf{MAE ($\downarrow$)}            & \textbf{PoV ($\%$, $\uparrow$)}             & \textbf{PCC ($\uparrow$)}            \\ \hline
+Single-CNN~\cite{cnn_encoder}  & -              & 0.003           & 0.022          \\
+Single-CRNN~\cite{crnn_1} & 0.518          & 18.223          & 0.456          \\
+FOA-CNN (Proposed)     & 0.419          & 43.063          & 0.657          \\
+FOA-CRNN (Proposed)    & 0.324          & \textbf{52.797} & \textbf{0.759} \\
+FOA-Conv3D (Proposed)  & \textbf{0.318} & 52.257          & 0.749      \\ \hline   
+\end{tabular}%
+}
+\vspace{2mm}
+\caption{Models' performance for sound source orientation estimation task.}
+\label{tab:orientation_model_performance}
+\end{table}
+
+For the learnable smoothing factor $\alpha$, we observed that the lowest frequency band consistently converged to $\alpha \approx 0.9$, while $\alpha$ decreased monotonically with frequency, reaching $\alpha \approx 3\times 10^{-3}$ in the highest band. This behavior indicates a preference for strong temporal averaging at low frequencies and minimal smoothing at high frequencies.
+
+This behavior is consistent with the differing temporal characteristics of speech across frequency bands: low-frequency bands are dominated by more slowly varying voiced vowels, whereas high-frequency bands contain more rapidly fluctuating consonants and fricatives, encouraging the network to apply weaker smoothing at high frequencies.
+\subsection{Model Robustness Test under Noise}
+To evaluate the robustness of the proposed FOA-based models, we conducted robustness tests on three FOA-based models under varying levels of PN and BN, as described in Section~\ref{data}. Given the limitations of PCC identified in Section~\ref{PCC_problem} as a metric for acoustic context estimation, we excluded it from this analysis and instead relied on MAE as a more reliable evaluation metric. We therefore report PoV and MAE, which together capture both the regressor’s ability to distinguish acoustic conditions and the magnitude of the estimation errors.
+
+Figures~\ref{fig:results_noise_drr}, \ref{fig:results_noise_t60}, and \ref{fig:results_noise_c50} report the MAE of the FOA-CNN, FOA-CRNN, and FOA-Conv3D models for estimating DRR, $T_{30}$, and $C_{50}$, respectively. All models were trained on noisy FOA mixtures with SNRs of 0--15\,dB and evaluated on both clean recordings and mixtures with varying levels of BN and PN. Across all models and tasks, the MAE variations under PN conditions are larger than those under BN conditions. This suggests that pink noise has a greater impact on performance compared to babble noise. The likely reason is that pink noise has a broader frequency spectrum, making robust feature extraction more challenging than babble noise, which has more localized spectral characteristics.
+\begin{figure*}[!ht]
+\centering
+\setlength{\abovecaptionskip}{-1mm}
+\setlength{\belowcaptionskip}{-3mm}
+
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_noise_legend_DRR.png}
+
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_MAE_pink_noise_DRR.png}
+
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_MAE_babble_noise_DRR.png}
+
+\caption{\footnotesize Mean absolute error for frequency-dependent DRR under different levels of babble and pink noise.}
+\label{fig:results_noise_drr}
+\end{figure*}
+\begin{figure*}[!ht]
+\centering
+\setlength{\abovecaptionskip}{-1mm}
+\setlength{\belowcaptionskip}{-3mm}
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_noise_legend_T60.png}
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_MAE_pink_noise_T30.png}
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_MAE_babble_noise_T30.png}
+\caption{\footnotesize Mean absolute error for frequency-dependent $T_{30}$ under different levels of babble and pink noise.}
+\vspace{4mm}
+\label{fig:results_noise_t60}
+\end{figure*}
+
+\begin{figure*}[!ht]
+\centering
+\setlength{\abovecaptionskip}{-1mm} 
+\setlength{\belowcaptionskip}{-3mm} 
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_noise_legend_C50.png}
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_MAE_pink_noise_C50.png}
+\includegraphics[width=\textwidth]{9-techchapter/Images/TASLP_MAE_babble_noise_C50.png}
+\caption{\footnotesize Mean Absolute Estimate for frequency dependent $C_{50}$ under different levels of babble and pink noise.} 
+\label{fig:results_noise_c50}
+\end{figure*}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.9\columnwidth]{9-techchapter/Images/TASLP_noise_legend_orientation.png}
+\includegraphics[width=0.45\columnwidth]{9-techchapter/Images/volume_estimation.png}
+\hfill
+\includegraphics[width=0.45\columnwidth]{9-techchapter/Images/orientation_estimation.png}
+\caption{\footnotesize Mean absolute error of room volume estimation (left) and sound source orientation estimation (right) under different levels of babble and pink noise.}
+\label{fig:results_noise_volume_orientation}
+\end{figure}
+
+Among the three models, FOA-Conv3D exhibits the highest robustness to noise, consistently outperforming FOA-CRNN and FOA-CNN across all conditions. While FOA-CRNN shows moderate robustness and performs better than FOA-CNN, its performance still lags behind FOA-Conv3D.
+
+Regarding task-specific robustness, the estimation of $T_{30}$ is the most resilient to noise, followed by $C_{50}$, with DRR estimation being the most vulnerable. This ranking suggests that the temporal features captured in $T_{30}$ are less affected by noise compared to the spectral clarity represented by $C_{50}$ and the DRR. These results highlight FOA-Conv3D’s superior ability to generalize in real-world noisy acoustic environments.
+
+
+Similarly, Figure~\ref{fig:results_noise_volume_orientation} reports the MAE for the room-volume and orientation models trained on noisy FOA mixtures and evaluated on clean audio and on mixtures with varying levels of PN and BN. The results highlight several important observations regarding the robustness of the FOA-CNN, FOA-CRNN, and FOA-Conv3D models in these tasks. The dashed lines represent the performance under pink noise, while the solid lines indicate performance under babble noise.
+
+Consistent with the trends observed in DRR, $T_{30}$, and $C_{50}$ estimation, pink noise consistently has a more detrimental impact on model performance compared to babble noise, as reflected by the higher MAE values for both room volume and orientation estimation tasks. Although FOA-Conv3D exhibits strong noise robustness, it delivers the worst performance in room volume estimation. In contrast, FOA-CRNN stands out as the most suitable back-end for room volume estimation, balancing predictive accuracy and noise resilience. However, for orientation estimation, FOA-Conv3D demonstrates both superior accuracy and robustness, making it the best-performing model for this task.
+\subsection{Analysis of SSCV Feature}  
+We conducted an ablation study on the SSCV feature to determine which components contribute most significantly to the superior performance of the back-end in various acoustic context estimation tasks.  
+
+As explained in Section~\ref{sscv_explain} and the derivation in Appendix~\ref{appendix}, the 16 dimensions of SSCV for each time-frequency element can be categorized into three main components:  
+\begin{enumerate}
+    \item \textbf{Spectral Information}: Represented by the log-spectrogram in the first dimension.
+    \item \textbf{Intensity Difference}: Encoded in dimensions 2 to 4.
+    \item \textbf{Interchannel Phase Information}: Represented by the real and imaginary parts of the interchannel covariance (containing phase differences) in dimensions 5 to 16.
+\end{enumerate}  
+\begin{figure*}[!ht]
+\centering
+\setlength{\abovecaptionskip}{-1mm} 
+\setlength{\belowcaptionskip}{-3mm} 
+\includegraphics[width=\textwidth]{9-techchapter/Images/abilation_legend_only_new.png}
+\includegraphics[width=0.49\textwidth]{9-techchapter/Images/DRR_abliation_mae.png}
+\includegraphics[width=0.49\textwidth]{9-techchapter/Images/DRR_abliation_pov.png}
+\includegraphics[width=0.49\textwidth]{9-techchapter/Images/T30_abliation_mae.png}
+\includegraphics[width=0.49\textwidth]{9-techchapter/Images/T30_abilation_pov.png}
+\includegraphics[width=0.49\textwidth]{9-techchapter/Images/C50_abliation_mae.png}
+\includegraphics[width=0.49\textwidth]{9-techchapter/Images/C50_abilation_pov.png}
+\caption{\footnotesize MAE ($\downarrow$) and PoV ($\uparrow$) for various parts and pairs in SSCV ablation studies for subband DRR, $T_{30}$, and $C_{50}$ estimations; the dimensions of the corresponding features for each time and frequency element are indicated in parentheses.} 
+\vspace{2mm}
+\label{fig:abilation_mae}
+\end{figure*}
+To analyze the contributions of these components, we tested the performance of the back-end using individual components, as well as various combinations of the three. To isolate the role of vectorization in SSCV, we also evaluate a non-vectorized ariant, \emph{SSCV-No-Vec}. It is constructed by concatenating (i) the four real diagonal entries of the FOA spatial covariance matrix (per-channel powers of W, X, Y, Z), and (ii) for each of the six unique channel pairs \{WX, WY, WZ, XY, XZ, YZ\}, the absolute values of the real and imaginary parts of the corresponding complex cross-spectra (12 values), yielding a 16 dimensional representation.
+
+For consistency, we used the Conv3D back-end for all subband acoustic parameter estimations and sound source orientation estimation, as it was shown to be the most effective in previous experiments. For room volume estimation, we selected the CRNN back-end based on its superior performance in this specific task.  
+
+Figure~\ref{fig:abilation_mae} presents the MAE and PoV for estimating three acoustic parameters using all possible feature set combinations and the non-vectorized SSCV. By analyzing the contribution of each component of SSCV, we derive the following key findings in three aspects:
+
+\textbf{a. Spectral Information for DRR and $C_{50}$ Estimation:}  
+Spectral information alone is insufficient for accurate DRR estimation, likely because DRR requires detailed energy distribution across spatial dimensions. However, spectral information alone remains effective for $C_{50}$ estimation since clarity primarily relies on the temporal and frequency distribution of sound energy. The inclusion of interchannel phase information tends to degrade $C_{50}$ estimation accuracy, likely due to interference effects introduced by phase cues.
+
+\textbf{b. High-Frequency Contributions to DRR Estimation:}  
+At higher frequencies, intensity difference and spatial information play crucial roles in DRR estimation, even outperforming the full SSCV feature set.  
+
+\textbf{c. Temporal-Spectral Contributions to $T_{30}$}:  
+Spectral information continues to contribute to $T_{30}$ estimation, as evidenced by the strong performance of models incorporating spectral information in conjunction with intensity difference and phase features.
+
+\textbf{d. Necessity of vectorization:} The non-vectorized baseline (SSCV-No-Vec) underperforms the vectorized SSCV across metrics, indicating that the vectorization step, such as mapping complex cross-spectral structure into a compact, order-invariant real-valued vector, captures spatial dependencies more effectively than simply concatenating per-channel powers and pairwise covariances. This transformation reduces redundancy, stabilises learning, and provides a more faithful summary of the acoustic scene’s spatial attributes.
+
+These findings highlight the crucial role of spectral and phase difference information in all acoustic parameter estimation tasks. In particular, intensity difference and phase information play a key role in high-frequency DRR estimation. However, the negative impact of phase features on $C_{50}$ estimation raises questions that require further investigation to understand potential interference effects. Overall, spectral, intensity difference, and phase information, derived from inter-channel covariance, are all essential and work together to improve estimation performance.
+\setlength{\textfloatsep}{5pt}
+\setlength{\abovecaptionskip}{3pt} 
+\setlength{\belowcaptionskip}{3pt} 
+\begin{table}[!ht]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\resizebox{0.7\columnwidth}{!}{%
+\begin{tabular}{l|cc}
+\hline
+\textbf{Feature Set}     & \textbf{MAE ($m^3$, $\downarrow$)} & \textbf{PoV ($\%$, $\uparrow$)} \\ \hline
+Spectral (1)             & 75.780     & 2.175  \\
+Intensity (3)            & 61.114     & 32.081 \\
+Phase (12)               & 56.218     & 44.152 \\
+Spectral + Intensity (4) & 68.573     & 31.560 \\
+Spectral + Phase (13)    & 62.316     & 38.801 \\
+Intensity + Phase (15)   & 57.842    & 44.327 \\
+SSCV-No-Vec (16)& 56.575    & 46.234 \\  
+\textbf{SSCV (16)}       & \textbf{54.620}     & \textbf{47.020} \\ \hline
+\end{tabular}%
+}
+\vspace{2mm}
+\caption{MAE and PoV for various feature sets in room volume estimation.}
+\label{tab:volume_abilation}
+\end{table}
+
+\setlength{\textfloatsep}{5pt} % 表格与上下文间距
+\setlength{\abovecaptionskip}{3pt} % 标题与表格间距
+\setlength{\belowcaptionskip}{3pt} % 标题与正文间距
+\begin{table}[!ht]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\resizebox{0.68\columnwidth}{!}{%
+\begin{tabular}{l|cc}
+\hline
+\textbf{Feature Set} & \textbf{MAE ($\downarrow$)} & \textbf{PoV ($\%$, $\uparrow$)} \\ \hline
+Spectral (1)             & 0.462   & 33.625 \\
+Intensity (3)            & 0.373   & 39.406 \\
+Phase (12)               & 0.371   & 41.362 \\
+Spectral + Intensity (4) & 0.362   & 43.565 \\
+Spectral + Phase (13)    & 0.383   & 45.097 \\
+Intensity + Phase (15)   & 0.347   & 48.157 \\
+SSCV-No-Vec (16) & 0.378   & 46.798  \\
+\textbf{SSCV (16)}       & \textbf{0.318} & \textbf{52.257} \\ \hline
+\end{tabular}%
+}
+\vspace{2mm}
+\caption{Performance metrics for various feature sets in sound source orientation estimation.}
+\label{tab:orientation_abilation}
+\end{table}
+
+Similarly, Tables~\ref{tab:volume_abilation} and~\ref{tab:orientation_abilation} present the performance of different SSCV feature sets in room volume and sound source orientation estimation tasks. The results reinforce the conclusion that each SSCV component and vectorization transformation is essential. However, it is worth highlighting that intensity difference and inter-channel phase features are particularly valuable in characterizing room geometry and sound source orientation. This approach aligns with existing methods that leverage intensity and inter-channel covariance-based information, such as SALSA~\cite{salsa}, which has proven effective for FOA-based sound event localisation and detection tasks.
+
+
+\section{Summary}\label{sec:conclusion}
+This chapter addressed \textbf{Research Question~3} of this thesis, listed in Section~\ref{ch1:thesis_objective}, by investigating whether acoustic context can be estimated from spatial speech recordings through a unified FOA representation. Following the source-centred modelling in the previous technical chapters, this chapter shifted the focus to the recording environment and proposed the SSCV, a spectro-spatial covariance representation for FOA speech. The framework was evaluated for frequency-dependent acoustic parameters, including DRR, $T_{30}$, and $C_{50}$, and was further extended to broader acoustic context estimation, including room volume and source orientation.
+
+The results showed that FOA-based modelling provides clear advantages over W-channel only monaural baselines for sub-band acoustic parameter estimation. Among the evaluated back-ends, FOA-Conv3D was most effective for DRR, $T_{30}$, $C_{50}$, and source orientation, showing the benefit of jointly modelling temporal, spectral, and spatial covariance structure. Room volume estimation followed a different pattern, with FOA-CRNN achieving the strongest performance, suggesting that temporal reflection and decay patterns are especially important for this geometric target.
+
+The robustness and ablation experiments further confirmed that SSCV is not only effective under clean conditions, but also remains robust under pink and babble noise. The SSCV dimensions for each time-frequency unit, including spectral power, inter-channel intensity difference, and inter-channel phase difference components and the results shows that all contributed together to acoustic context estimation, with task-dependent importance. Overall, this chapter answers \textbf{Research Question~3} by demonstrating that the proposed SSCV representation can use FOA spatial covariance to estimate reverberation-related, geometric, and source orientation attributes of an acoustic environment in a unified framework. The main remaining limitation is that the evaluation is based on simulated FOA recordings, motivating future validation on measured FOA data with ground-truth acoustic parameters in the real world.
